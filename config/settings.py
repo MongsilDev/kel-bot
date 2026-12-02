@@ -12,7 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
 # 같은 토큰으로 스크림 시간대마다 프로세스를 하나씩 띄우므로 data 폴더를 나눔
-DATA_DIR = PROJECT_ROOT / os.getenv("DATA_DIR", "data").strip()
+DATA_DIR = PROJECT_ROOT / (os.getenv("DATA_DIR", "").strip() or "data")
 
 
 def _required(name: str) -> str:
