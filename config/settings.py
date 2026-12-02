@@ -8,15 +8,11 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data"
 
 load_dotenv(PROJECT_ROOT / ".env")
 
-# 대전 진출 12팀 지역
-DEFAULT_PERMANENT_PRIORITY_REGIONS = (
-    "경남", "성남", "충남", "강원", "전남", "대구", "세종", "경기",
-    "부산", "대전", "인천", "경북",
-)
+# 같은 토큰으로 스크림 시간대마다 프로세스를 하나씩 띄우므로 data 폴더를 나눔
+DATA_DIR = PROJECT_ROOT / os.getenv("DATA_DIR", "data").strip()
 
 
 def _required(name: str) -> str:
@@ -33,10 +29,8 @@ def _optional_int(name: str, default: int) -> int:
     return int(raw)
 
 
-def _regions(name: str, default: tuple[str, ...]) -> frozenset[str]:
+def _regions(name: str) -> frozenset[str]:
     raw = os.getenv(name, "").strip()
-    if not raw:
-        return frozenset(default)
     return frozenset(r.strip() for r in raw.split(",") if r.strip())
 
 
@@ -51,6 +45,7 @@ class Settings:
     team_slots: int
     data_dir: Path
     permanent_priority_regions: frozenset[str] = frozenset()
+    scrim_label: str = ""
 
 
 def load_settings() -> Settings:
@@ -64,9 +59,8 @@ def load_settings() -> Settings:
         deadline_hour=_optional_int("DEADLINE_HOUR", 17),
         team_slots=_optional_int("TEAM_SLOTS", 8),
         data_dir=DATA_DIR,
-        permanent_priority_regions=_regions(
-            "PERMANENT_PRIORITY_REGIONS", DEFAULT_PERMANENT_PRIORITY_REGIONS
-        ),
+        permanent_priority_regions=_regions("PERMANENT_PRIORITY_REGIONS"),
+        scrim_label=os.getenv("SCRIM_LABEL", "").strip(),
     )
 
 

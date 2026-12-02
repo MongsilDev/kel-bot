@@ -80,6 +80,7 @@ class DashboardSnapshot:
     removal_log: List[RemovalEntry] = field(default_factory=list)
     super_regions: set[str] = field(default_factory=set)
     next_day_super_regions: set[str] = field(default_factory=set)
+    scrim_label: str = ""
 
 
 def _format_pending_lines(snapshot: DashboardSnapshot) -> str:
@@ -196,13 +197,14 @@ def _format_previous_cancel(snapshot: DashboardSnapshot) -> Optional[str]:
     )
 
 
-def _format_scrim_title(scrim_date: str) -> str:
+def _format_scrim_title(scrim_date: str, label: str = "") -> str:
+    suffix = f" {label}" if label else ""
     try:
         d = date_cls.fromisoformat(scrim_date)
     except ValueError:
-        return f"🏆 KEL 스크림 {scrim_date}"
+        return f"KEL 스크림 {scrim_date}{suffix}"
     weekday = _WEEKDAYS[d.weekday()]
-    return f"🏆 {d.month}/{d.day} ({weekday}) KEL 스크림"
+    return f"{d.month}/{d.day} ({weekday}) KEL 스크림{suffix}"
 
 
 def format_kst_short(iso: Optional[str]) -> Optional[str]:
@@ -225,9 +227,11 @@ class DashboardView(LayoutView):
         apply_handler: ApplyHandler,
         cancel_handler: CancelHandler,
         manage_priority_handler: ManagePriorityHandler,
+        channel_id: Optional[int] = None,
     ) -> None:
         super().__init__(timeout=None)
         self.snapshot = snapshot
+        self.channel_id = channel_id
         self.apply_handler = apply_handler
         self.cancel_handler = cancel_handler
         self.manage_priority_handler = manage_priority_handler
@@ -257,7 +261,7 @@ class DashboardView(LayoutView):
         )
         self.priority_button.callback = self._on_priority
 
-        title = _format_scrim_title(snapshot.scrim_date)
+        title = _format_scrim_title(snapshot.scrim_date, snapshot.scrim_label)
         status_label = _draw_status_label(snapshot)
         header_status = f"{status_label} {_format_count(snapshot)}"
 
@@ -330,6 +334,10 @@ class DashboardView(LayoutView):
         )
 
         self.add_item(Container(*children, accent_colour=Color.green()))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        # 같은 토큰의 다른 시간대 프로세스도 같은 custom_id 클릭을 받으므로 응답하지 않고 넘김
+        return self.channel_id is None or interaction.channel_id == self.channel_id
 
     async def _on_apply(self, interaction: discord.Interaction) -> None:
         if not check_cooldown(interaction.user.id):

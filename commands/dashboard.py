@@ -103,6 +103,7 @@ class DashboardController:
             apply_handler=self.handle_apply,
             cancel_handler=self.handle_cancel,
             manage_priority_handler=self.handle_manage_priority,
+            channel_id=self.settings.apply_channel_id,
         )
 
     def _current_snapshot(self) -> DashboardSnapshot:
@@ -133,6 +134,7 @@ class DashboardController:
             deadline_at=f"{s.deadline_hour:02d}:00",
             previous_cancel=state.draw_state.previous_cancel,
             removal_log=removal_log,
+            scrim_label=s.scrim_label,
         )
 
     def _closed_message(self) -> str:
