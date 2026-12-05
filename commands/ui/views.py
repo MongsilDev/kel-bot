@@ -36,6 +36,8 @@ _WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
 
 logger = logging.getLogger("kel-bot.views")
 
+_UNKNOWN_INTERACTION = 10062
+
 ApplyHandler = Callable[[discord.Interaction], Awaitable[None]]
 CancelHandler = Callable[[discord.Interaction], Awaitable[None]]
 ManagePriorityHandler = Callable[[discord.Interaction], Awaitable[None]]
@@ -340,55 +342,46 @@ class DashboardView(LayoutView):
         return self.channel_id is None or interaction.channel_id == self.channel_id
 
     async def _on_apply(self, interaction: discord.Interaction) -> None:
-        if not check_cooldown(interaction.user.id):
-            await interaction.response.send_message(
-                view=info_view("잠시 후 다시 시도해주세요."),
-                ephemeral=True,
-            )
-            return
-        try:
-            await self.apply_handler(interaction)
-        except Exception:  # noqa: BLE001
-            logger.exception("apply_handler 예외")
-            if not interaction.response.is_done():
-                await interaction.response.send_message(
-                    view=error_view("처리 중 오류가 발생했습니다.\n잠시 후 다시 시도해주세요."),
-                    ephemeral=True,
-                )
+        await self._run_button(interaction, self.apply_handler, "apply_handler")
 
     async def _on_cancel(self, interaction: discord.Interaction) -> None:
-        if not check_cooldown(interaction.user.id):
-            await interaction.response.send_message(
-                view=info_view("잠시 후 다시 시도해주세요."),
-                ephemeral=True,
-            )
-            return
-        try:
-            await self.cancel_handler(interaction)
-        except Exception:  # noqa: BLE001
-            logger.exception("cancel_handler 예외")
-            if not interaction.response.is_done():
-                await interaction.response.send_message(
-                    view=error_view("처리 중 오류가 발생했습니다.\n잠시 후 다시 시도해주세요."),
-                    ephemeral=True,
-                )
+        await self._run_button(interaction, self.cancel_handler, "cancel_handler")
 
     async def _on_priority(self, interaction: discord.Interaction) -> None:
-        if not check_cooldown(interaction.user.id):
-            await interaction.response.send_message(
-                view=info_view("잠시 후 다시 시도해주세요."),
-                ephemeral=True,
-            )
-            return
+        await self._run_button(
+            interaction, self.manage_priority_handler, "manage_priority_handler"
+        )
+
+    async def _run_button(
+        self,
+        interaction: discord.Interaction,
+        handler: Callable[[discord.Interaction], Awaitable[None]],
+        name: str,
+    ) -> None:
         try:
-            await self.manage_priority_handler(interaction)
-        except Exception:  # noqa: BLE001
-            logger.exception("manage_priority_handler 예외")
-            if not interaction.response.is_done():
+            if not check_cooldown(interaction.user.id):
+                await interaction.response.send_message(
+                    view=info_view("잠시 후 다시 시도해주세요."),
+                    ephemeral=True,
+                )
+                return
+            await handler(interaction)
+        except Exception as exc:  # noqa: BLE001
+            if isinstance(exc, discord.NotFound) and exc.code == _UNKNOWN_INTERACTION:
+                # 3초 응답 기한이 지난 interaction은 어떤 응답도 404라 오류 안내를 보내지 않음
+                elapsed = (discord.utils.utcnow() - interaction.created_at).total_seconds()
+                logger.warning("%s: interaction 만료, 클릭 뒤 %.1f초", name, elapsed)
+                return
+            logger.exception("%s 예외", name)
+            if interaction.response.is_done():
+                return
+            try:
                 await interaction.response.send_message(
                     view=error_view("처리 중 오류가 발생했습니다.\n잠시 후 다시 시도해주세요."),
                     ephemeral=True,
                 )
+            except discord.HTTPException as send_exc:
+                logger.warning("%s: 오류 안내 전송 실패 %s", name, send_exc)
 
 
 class _EphemeralPanel(LayoutView):
