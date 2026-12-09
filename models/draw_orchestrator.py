@@ -13,8 +13,8 @@ from utils.time import iso_now
 
 logger = logging.getLogger("kel-bot.draw_orchestrator")
 
-# 이 팀 수 이상이면 8팀 선정 대신 두 중대로 나눠 전원 편성 (14팀 7/7, 15팀 8/7, 16팀 8/8)
-TWO_COMPANY_TEAMS = 14
+# 이 팀 수 이상이면 8팀 선정 대신 두 중대 8/8로 편성
+TWO_COMPANY_TEAMS = 16
 
 
 @dataclass
@@ -22,7 +22,7 @@ class DrawResult:
     selected: list[Application]
     rejected: list[Application]
     granted_priority_regions: list[str]  # D+1 우선권 발급된 지역
-    groups: dict[str, list[Application]] | None = None  # 두 중대 모드(14~16팀): {"A": 1중대, "B": 2중대}
+    groups: dict[str, list[Application]] | None = None  # 두 중대 모드(16팀): {"A": 1중대, "B": 2중대}
     granted_super_regions: list[str] = field(default_factory=list)  # D+1 최우선 발급된 지역
 
 
@@ -107,9 +107,7 @@ class DrawOrchestrator:
         groups: dict[str, list[Application]] | None = None
 
         if len(active) >= TWO_COMPANY_TEAMS:
-            # 14팀 이상: 두 중대 랜덤 분할, 16팀까지 전원 선정 (탈락 없음, 우선권 미발급).
-            # 1중대는 올림(많은 쪽), 2중대는 나머지. 정원 초과분(17+, 이론상 X)만 탈락.
-            #   14팀 7/7, 15팀 8/7, 16팀 8/8
+            # 16팀 이상: 두 중대 8/8 랜덤 분할, 우선권 미발급. 정원 초과분(17+, 이론상 X)만 탈락.
             pool = list(active)
             random.shuffle(pool)
             seated = pool[:two_group_threshold]  # 최대 16팀 착석

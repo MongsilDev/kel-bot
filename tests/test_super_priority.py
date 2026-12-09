@@ -3,7 +3,7 @@ import asyncio
 import json
 import random
 
-from commands.ui.views import DashboardSnapshot, DashboardView, PriorityManageView, _format_pending_lines
+from commands.ui.views import DashboardSnapshot, DashboardView, PriorityManageView, _format_count, _format_pending_lines
 from models.application import Application, ApplicationStatus, ApplicationStore
 from models.draw_orchestrator import DrawOrchestrator
 from models.draw_state import DrawState, DrawStatus
@@ -168,12 +168,21 @@ def test_all_priority_13_then_rejected_all_selected_next_day(tmp_path):
     assert all(a.had_super for a in nxt.selected if a.region in rejected)
 
 
-def test_14_teams_unchanged_by_super(tmp_path):
+def test_14_teams_super_selected_first(tmp_path):
     pri = PriorityStore.load(tmp_path / "p.json")
     pri.grant_super(["R0", "R1"], D)
     res = _draw(tmp_path, pri, _regions(14))._execute_draw()
+    assert res.groups is None
+    assert len(res.selected) == 8 and len(res.rejected) == 6
+    assert {"R0", "R1"} <= {a.region for a in res.selected}
+
+
+def test_16_teams_unchanged_by_super(tmp_path):
+    pri = PriorityStore.load(tmp_path / "p.json")
+    pri.grant_super(["R0", "R1"], D)
+    res = _draw(tmp_path, pri, _regions(16))._execute_draw()
     assert res.groups is not None
-    assert len(res.selected) == 14
+    assert len(res.selected) == 16
     assert res.rejected == []
     assert res.granted_super_regions == [] and res.granted_priority_regions == []
     assert {a.region for a in res.selected if a.had_super} == {"R0", "R1"}
@@ -341,3 +350,9 @@ def test_snapshot_fills_super_sets(tmp_path):
     snap = ctrl._current_snapshot()
     assert snap.super_regions == {"대전"}
     assert snap.next_day_super_regions == {"광주"}
+
+
+def test_count_shows_two_companies_only_at_16():
+    assert _format_count(_snapshot(_apps(_regions(14)), (), ())) == "`14 / 8`팀"
+    assert _format_count(_snapshot(_apps(_regions(15)), (), ())) == "`15 / 8`팀"
+    assert _format_count(_snapshot(_apps(_regions(16)), (), ())) == "`16`팀, 두 중대 편성"

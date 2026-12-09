@@ -1,4 +1,4 @@
-"""추첨 분할 로직: 두 중대(14, 15, 16팀) + 일반 추첨(≤13) 검증."""
+"""추첨 분할 로직: 두 중대(16팀) + 일반 추첨(≤15) 검증."""
 from models.application import Application, ApplicationStatus, ApplicationStore
 from models.draw_state import DrawState
 from models.priority import PriorityStore
@@ -35,19 +35,21 @@ def _sizes(res):
     return a, b
 
 
-def test_15_teams_split_8_7(tmp_path):
+def test_15_teams_single_lottery(tmp_path):
     res = _run(tmp_path, 15)
-    assert _sizes(res) == (8, 7)               # 1중대 8, 2중대 7
-    assert len(res.selected) == 15             # 전원 선정
-    assert len(res.rejected) == 0              # 탈락 없음
-    assert len(res.granted_priority_regions) == 0  # 우선권 미발급
+    assert res.groups is None
+    assert len(res.selected) == 8
+    assert len(res.rejected) == 7
+    assert all(a.group is None for a in res.selected)
+    assert len(res.granted_priority_regions) == 7
 
 
-def test_14_teams_split_7_7(tmp_path):
+def test_14_teams_single_lottery(tmp_path):
     res = _run(tmp_path, 14)
-    assert _sizes(res) == (7, 7)
-    assert len(res.rejected) == 0
-    assert len(res.granted_priority_regions) == 0
+    assert res.groups is None
+    assert len(res.selected) == 8
+    assert len(res.rejected) == 6
+    assert len(res.granted_priority_regions) == 6
 
 
 def test_16_teams_split_8_8(tmp_path):
@@ -58,7 +60,7 @@ def test_16_teams_split_8_8(tmp_path):
 
 
 def test_groups_assigned_on_each_member(tmp_path):
-    res = _run(tmp_path, 15)
+    res = _run(tmp_path, 16)
     assert all(a.group == "A" for a in res.groups["A"])
     assert all(a.group == "B" for a in res.groups["B"])
     # 두 중대 구성원은 서로 겹치지 않음
@@ -84,7 +86,7 @@ def test_8_teams_single_no_reject(tmp_path):
 
 def test_group_draw_order_is_consecutive_permutation(tmp_path):
     """조 내 draw_order는 0..n-1 연속이며, 그 순서 = 셔플된 조 배정 순서(표시 순서)."""
-    res = _run(tmp_path, 15)
+    res = _run(tmp_path, 16)
     for label in ("A", "B"):
         members = res.groups[label]
         assert sorted(a.draw_order for a in members) == list(range(len(members)))
@@ -95,7 +97,7 @@ def test_group_draw_order_is_consecutive_permutation(tmp_path):
 
 def test_group_draw_order_persists(tmp_path):
     """추첨 후 저장하고 다시 불러올 때 draw_order가 보존된다."""
-    store = ApplicationStore(path=tmp_path / "a.json", scrim_date=SCRIM, applications=_apps(15))
+    store = ApplicationStore(path=tmp_path / "a.json", scrim_date=SCRIM, applications=_apps(16))
     pri = PriorityStore.load(tmp_path / "p.json")
     ds = DrawState.load(tmp_path / "d.json", SCRIM)
     DrawOrchestrator(store, pri, ds, team_slots=8)._execute_draw()
