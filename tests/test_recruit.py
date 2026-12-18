@@ -142,6 +142,11 @@ def test_views(tmp_path):
     rid = r.recruit_id
     assert _custom_ids(build_recruit_view(r)) == [f"kelr:{a}:{rid}" for a in ("apply", "cancel")]
     assert _custom_ids(build_own_recruit_view(r)) == [f"kelr:close:{rid}"]
+    assert _custom_ids(build_own_recruit_view(r, applied=True, again=False)) == [
+        f"kelr:unapply:{rid}",
+        f"kelr:close:{rid}",
+    ]
+    assert "이미 올린 모집이 있습니다." not in _text(build_own_recruit_view(r, again=False))
     card = _text(build_recruit_view(r))
     assert "`8 / 8`팀" in card and "### 예비" in card and "<@1>님이 올린 모집입니다." in card
 
@@ -178,3 +183,25 @@ def test_deleted_post_cancels_open_recruit(tmp_path):
     again.message_id = 300
     asyncio.run(ctrl.on_raw_bulk_message_delete(SimpleNamespace(channel_id=10, message_ids={300, 999})))
     assert again.status is RecruitStatus.CANCELLED
+
+
+def test_creator_cancel_shows_own_view(tmp_path):
+    from commands.recruit import RecruitController
+
+    ctrl = RecruitController(SimpleNamespace(), SimpleNamespace(data_dir=tmp_path, apply_channel_id=10))
+    r = _create(ctrl.store, "1")
+    sent = []
+
+    async def send_message(*, view, ephemeral):
+        sent.append(view)
+
+    def press(uid):
+        it = SimpleNamespace(user=SimpleNamespace(id=int(uid)), response=SimpleNamespace(send_message=send_message))
+        asyncio.run(ctrl._cancel(it, r))
+        return _custom_ids(sent[-1])
+
+    assert press("1") == [f"kelr:close:{r.recruit_id}"]
+    _apply(ctrl.store, r, "1", "서울")
+    assert press("1") == [f"kelr:unapply:{r.recruit_id}", f"kelr:close:{r.recruit_id}"]
+    assert press("2") == []
+    assert "등록된 신청이 없습니다." in _text(sent[-1])

@@ -45,7 +45,7 @@ def _team_lines(apps: List[Application], offset: int = 0) -> str:
     )
 
 
-class RecruitButton(DynamicItem[Button], template=r"kelr:(?P<action>create|apply|cancel|close)(?::(?P<rid>[0-9a-f]{8}))?"):
+class RecruitButton(DynamicItem[Button], template=r"kelr:(?P<action>create|apply|cancel|unapply|close)(?::(?P<rid>[0-9a-f]{8}))?"):
     """custom_id만으로 찾는 모집 버튼. 재시작 뒤에도 응답"""
 
     handler: Optional[ActionHandler] = None
@@ -110,14 +110,21 @@ def build_recruit_view(recruit: Recruit) -> LayoutView:
     return view
 
 
-def build_own_recruit_view(recruit: Recruit) -> LayoutView:
-    """모집 올리기를 다시 누른 모집자에게만 보이는 창."""
+def build_own_recruit_view(recruit: Recruit, *, applied: bool = False, again: bool = True) -> LayoutView:
+    """모집자에게만 보이는 창. 모집 올리기를 다시 누르거나 자기 카드의 취소를 누르면 띄운다."""
+    title = f"## {recruit_title(recruit)}"
+    if again:
+        title += "\n이미 올린 모집이 있습니다."
+    buttons = []
+    if applied:
+        buttons.append(RecruitButton("unapply", recruit.recruit_id, label="신청 취소", style=ButtonStyle.secondary))
+    buttons.append(RecruitButton("close", recruit.recruit_id, label="모집 취소", style=ButtonStyle.danger))
     view = LayoutView(timeout=None)
     view.add_item(
         Container(
-            TextDisplay(content=f"## {recruit_title(recruit)}\n이미 올린 모집이 있습니다."),
+            TextDisplay(content=title),
             Separator(),
-            ActionRow(RecruitButton("close", recruit.recruit_id, label="모집 취소", style=ButtonStyle.danger)),
+            ActionRow(*buttons),
             accent_colour=Color.blurple(),
         )
     )

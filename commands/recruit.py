@@ -159,6 +159,8 @@ class RecruitController:
                 await self._apply(interaction, recruit)
             elif action == "cancel":
                 await self._cancel(interaction, recruit)
+            elif action == "unapply":
+                await self._cancel_application(interaction, recruit)
             elif action == "close":
                 await self._close(interaction, recruit)
         except Exception as exc:  # noqa: BLE001
@@ -241,6 +243,15 @@ class RecruitController:
         await self._refresh_post(recruit)
 
     async def _cancel(self, interaction: discord.Interaction, recruit: Recruit) -> None:
+        if str(interaction.user.id) == recruit.creator_id and recruit.status is RecruitStatus.OPEN:
+            applied = recruit.by_user(recruit.creator_id) is not None
+            await interaction.response.send_message(
+                view=build_own_recruit_view(recruit, applied=applied, again=False), ephemeral=True
+            )
+            return
+        await self._cancel_application(interaction, recruit)
+
+    async def _cancel_application(self, interaction: discord.Interaction, recruit: Recruit) -> None:
         app = recruit.by_user(str(interaction.user.id))
         if app is None:
             await interaction.response.send_message(
