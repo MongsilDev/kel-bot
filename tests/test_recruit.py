@@ -1,4 +1,6 @@
+import asyncio
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -147,3 +149,26 @@ def test_views(tmp_path):
     assert _custom_ids(build_recruit_view(r)) == []
     text = _text(build_start_notice(r))
     assert "<@0>" in text and "<@7>" in text and "<@8>" not in text
+
+
+def test_deleted_post_removes_open_recruit(tmp_path):
+    from commands.recruit import RecruitController
+
+    settings = SimpleNamespace(data_dir=tmp_path, apply_channel_id=10)
+    ctrl = RecruitController(SimpleNamespace(), settings)
+    opened = _create(ctrl.store, "1")
+    opened.message_id = 100
+    started = _create(ctrl.store, "2", hour=22)
+    started.message_id = 200
+    started.status = RecruitStatus.STARTED
+
+    def deleted(channel_id, message_id):
+        asyncio.run(ctrl.on_raw_message_delete(SimpleNamespace(channel_id=channel_id, message_id=message_id)))
+
+    deleted(11, 100)
+    assert ctrl.store.get(opened.recruit_id) is not None
+    deleted(10, 200)
+    assert ctrl.store.get(started.recruit_id) is not None
+    deleted(10, 100)
+    assert ctrl.store.get(opened.recruit_id) is None
+    assert RecruitStore.load(tmp_path / "recruits.json").get(opened.recruit_id) is None
