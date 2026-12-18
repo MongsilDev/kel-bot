@@ -56,17 +56,23 @@ class RecruitController:
         RecruitButton.handler = self.handle_action
         self.bot.add_dynamic_items(RecruitButton)
         self.bot.add_listener(self.on_raw_message_delete)
+        self.bot.add_listener(self.on_raw_bulk_message_delete)
 
     async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent) -> None:
-        # 관리자가 모집 글을 지우면 그 모집을 바로 내려 자리를 비운다
-        if payload.channel_id != self.settings.apply_channel_id:
+        await self._posts_deleted(payload.channel_id, {payload.message_id})
+
+    async def on_raw_bulk_message_delete(self, payload: discord.RawBulkMessageDeleteEvent) -> None:
+        await self._posts_deleted(payload.channel_id, payload.message_ids)
+
+    async def _posts_deleted(self, channel_id: int, message_ids: set[int]) -> None:
+        # 관리자가 모집 글을 지우면 모집을 취소해 자리를 비운다. 기록은 정리 주기에 지운다
+        if channel_id != self.settings.apply_channel_id:
             return
         async with self.lock:
-            for recruit in self.store.recruits:
-                if recruit.message_id == payload.message_id and recruit.status is RecruitStatus.OPEN:
-                    self.store.remove(recruit)
-                    logger.info("[모집] %s 글이 지워져 모집 삭제", recruit.recruit_id)
-                    break
+            for recruit in self.store.open_recruits():
+                if recruit.message_id in message_ids:
+                    self.store.cancel_recruit(recruit, now_kst())
+                    logger.info("[모집] %s 글이 지워져 모집 취소", recruit.recruit_id)
 
     async def setup(self) -> None:
         self._channel = await fetch_text_channel(self.bot, self.settings.apply_channel_id)

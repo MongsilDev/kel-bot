@@ -151,7 +151,7 @@ def test_views(tmp_path):
     assert "<@0>" in text and "<@7>" in text and "<@8>" not in text
 
 
-def test_deleted_post_removes_open_recruit(tmp_path):
+def test_deleted_post_cancels_open_recruit(tmp_path):
     from commands.recruit import RecruitController
 
     settings = SimpleNamespace(data_dir=tmp_path, apply_channel_id=10)
@@ -166,9 +166,15 @@ def test_deleted_post_removes_open_recruit(tmp_path):
         asyncio.run(ctrl.on_raw_message_delete(SimpleNamespace(channel_id=channel_id, message_id=message_id)))
 
     deleted(11, 100)
-    assert ctrl.store.get(opened.recruit_id) is not None
+    assert opened.status is RecruitStatus.OPEN
     deleted(10, 200)
-    assert ctrl.store.get(started.recruit_id) is not None
+    assert started.status is RecruitStatus.STARTED
     deleted(10, 100)
-    assert ctrl.store.get(opened.recruit_id) is None
-    assert RecruitStore.load(tmp_path / "recruits.json").get(opened.recruit_id) is None
+    assert opened.status is RecruitStatus.CANCELLED
+    assert RecruitStore.load(tmp_path / "recruits.json").get(opened.recruit_id).status is RecruitStatus.CANCELLED
+    with pytest.raises(ApplicationError):
+        _apply(ctrl.store, opened, "9", "서울")
+    again = _create(ctrl.store, "1", hour=23)
+    again.message_id = 300
+    asyncio.run(ctrl.on_raw_bulk_message_delete(SimpleNamespace(channel_id=10, message_ids={300, 999})))
+    assert again.status is RecruitStatus.CANCELLED
