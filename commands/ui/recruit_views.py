@@ -1,7 +1,7 @@
 """시범 스크림 모집 게시판, 모집 글, 모집 모달."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Awaitable, Callable, List, Optional
 
 import discord
@@ -11,25 +11,31 @@ from discord.ui import (
     Button,
     Container,
     DynamicItem,
+    Label,
     LayoutView,
     Modal,
+    Select,
     Separator,
     TextDisplay,
-    TextInput,
 )
 from discord.utils import escape_markdown
 
 from models.application import Application
-from models.recruit import MAX_SLOTS, MIN_SLOTS, NOTE_MAX, Recruit, RecruitStatus
+from commands.ui.layout_helpers import info_view
+from models.recruit import MIN_LEAD, MIN_TEAMS, MINUTE_CHOICES, TEAM_SLOTS, Recruit, RecruitStatus, day_choices
 
 _WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
 
 ActionHandler = Callable[[discord.Interaction, str, Optional[str]], Awaitable[None]]
-CreateSubmitHandler = Callable[[discord.Interaction, str, str, str], Awaitable[None]]
+CreateSubmitHandler = Callable[[discord.Interaction, str, int, int], Awaitable[None]]
 
 
-def format_start(start: datetime) -> str:
-    return f"{start.month}/{start.day} ({_WEEKDAYS[start.weekday()]}) {start:%H:%M}"
+def _format_day(d: date) -> str:
+    return f"{d.month}/{d.day} ({_WEEKDAYS[d.weekday()]})"
+
+
+def recruit_title(recruit: Recruit) -> str:
+    return f"{_format_day(recruit.start.date())} 시범 스크림 {recruit.start:%H:%M}"
 
 
 def _team_lines(apps: List[Application], offset: int = 0) -> str:
@@ -59,66 +65,62 @@ class RecruitButton(DynamicItem[Button], template=r"kelr:(?P<action>create|apply
             await RecruitButton.handler(interaction, self.action, self.recruit_id)
 
 
-def build_board_view(recruits: List[Recruit]) -> LayoutView:
-    if recruits:
-        listing = "\n".join(
-            f"`{format_start(r.start)}` {len(r.confirmed())} / {r.slots}팀" for r in recruits
-        )
-    else:
-        listing = "_모집 중인 스크림이 없습니다._"
+def build_board_view() -> LayoutView:
     view = LayoutView(timeout=None)
-    view.add_item(
-        Container(
-            TextDisplay(content=f"## 시범 스크림 모집\n{listing}"),
-            ActionRow(RecruitButton("create", label="모집 올리기", style=ButtonStyle.primary)),
-            accent_colour=Color.blurple(),
-        )
-    )
+    view.add_item(ActionRow(RecruitButton("create", label="모집 올리기", style=ButtonStyle.primary)))
     return view
 
 
-_STATUS_LINE = {
-    RecruitStatus.OPEN: "신청 접수 중",
-    RecruitStatus.STARTED: "신청 마감",
-    RecruitStatus.UNDERFILLED: f"{MIN_SLOTS}팀 미만으로 무산",
-    RecruitStatus.CANCELLED: "모집 취소",
-}
+def _status_line(recruit: Recruit) -> str:
+    if recruit.status is RecruitStatus.OPEN:
+        label = "🟢 신청 접수 중"
+    elif recruit.status is RecruitStatus.STARTED:
+        label = "✅ 신청 마감"
+    elif recruit.status is RecruitStatus.UNDERFILLED:
+        label = f"❌ {MIN_TEAMS}팀 미만으로 취소"
+    else:
+        label = "❌ 모집 취소"
+    return f"{label} `{len(recruit.confirmed())} / {TEAM_SLOTS}`팀"
 
 
 def build_recruit_view(recruit: Recruit) -> LayoutView:
-    header = [
-        f"## {format_start(recruit.start)} 시범 스크림",
-        f"모집 <@{recruit.creator_id}>",
-    ]
-    if recruit.note:
-        header.append(escape_markdown(recruit.note))
-    header.append(f"{_STATUS_LINE[recruit.status]}, `{len(recruit.confirmed())} / {recruit.slots}`팀")
-
     confirmed = recruit.confirmed()
     children = [
-        TextDisplay(content="\n".join(header)),
+        TextDisplay(content=f"## {recruit_title(recruit)}\n{_status_line(recruit)}"),
         Separator(),
-        TextDisplay(
-            content="### 신청 팀\n" + (_team_lines(confirmed) or "_아직 신청한 팀이 없습니다._")
-        ),
+        TextDisplay(content="### 신청 팀\n" + (_team_lines(confirmed) or "_아직 신청한 팀이 없습니다._")),
     ]
     waiting = recruit.waiting()
     if waiting:
-        children.append(TextDisplay(content="### 예비\n" + _team_lines(waiting)))
-
+        children.append(TextDisplay(content="### 예비\n" + _team_lines(waiting, len(confirmed))))
     if recruit.status is RecruitStatus.OPEN:
         rid = recruit.recruit_id
         children.append(
             ActionRow(
-                RecruitButton("apply", rid, label="신청", style=ButtonStyle.primary),
-                RecruitButton("cancel", rid, label="취소", style=ButtonStyle.secondary),
-                RecruitButton("close", rid, label="모집 취소", style=ButtonStyle.danger),
+                RecruitButton("apply", rid, label="신청", style=ButtonStyle.primary, emoji="✏️"),
+                RecruitButton("cancel", rid, label="취소", style=ButtonStyle.secondary, emoji="🗑️"),
             )
         )
-
+    children.append(
+        TextDisplay(content=f"-# <@{recruit.creator_id}>님이 올린 모집입니다.\n-# 닉네임 형식: `지역) 닉네임`")
+    )
     accent = Color.green() if recruit.status in (RecruitStatus.OPEN, RecruitStatus.STARTED) else Color.dark_grey()
     view = LayoutView(timeout=None)
     view.add_item(Container(*children, accent_colour=accent))
+    return view
+
+
+def build_own_recruit_view(recruit: Recruit) -> LayoutView:
+    """모집 올리기를 다시 누른 모집자에게만 보이는 창."""
+    view = LayoutView(timeout=None)
+    view.add_item(
+        Container(
+            TextDisplay(content=f"## {recruit_title(recruit)}\n이미 올린 모집이 있습니다."),
+            Separator(),
+            ActionRow(RecruitButton("close", recruit.recruit_id, label="모집 취소", style=ButtonStyle.danger)),
+            accent_colour=Color.blurple(),
+        )
+    )
     return view
 
 
@@ -134,21 +136,19 @@ def build_start_notice(recruit: Recruit) -> LayoutView:
     return view
 
 
-class ConfirmView(LayoutView):
-    """ephemeral 확인 패널."""
+class CloseConfirmView(LayoutView):
+    """모집 취소 확인 창. 20시, 22시의 신청 취소 확인 창과 같은 구성."""
 
-    def __init__(
-        self, body: str, confirm_label: str, on_confirm: Callable[[discord.Interaction], Awaitable[None]]
-    ) -> None:
+    def __init__(self, recruit: Recruit, on_confirm: Callable[[discord.Interaction], Awaitable[None]]) -> None:
         super().__init__(timeout=60)
         self.on_confirm = on_confirm
-        confirm = Button(label=confirm_label, style=ButtonStyle.danger)
+        confirm = Button(label="모집 취소하기", style=ButtonStyle.danger, emoji="⚠️")
         confirm.callback = self._confirm
         back = Button(label="돌아가기", style=ButtonStyle.secondary)
         back.callback = self._back
         self.add_item(
             Container(
-                TextDisplay(content=body),
+                TextDisplay(content=f"## 🚫 모집 취소 확인\n{recruit_title(recruit)} 모집을 취소하시겠습니까?"),
                 Separator(),
                 ActionRow(confirm, back),
                 accent_colour=Color.orange(),
@@ -161,38 +161,41 @@ class ConfirmView(LayoutView):
 
     async def _back(self, interaction: discord.Interaction) -> None:
         self.stop()
-        from commands.ui.layout_helpers import info_view
-
-        await interaction.response.edit_message(view=info_view("취소하지 않았습니다."))
+        await interaction.response.edit_message(view=info_view("모집을 취소하지 않았습니다."))
 
 
 class RecruitCreateModal(Modal):
-    def __init__(self, on_submit_form: CreateSubmitHandler) -> None:
+    def __init__(self, on_submit_form: CreateSubmitHandler, now: datetime) -> None:
         super().__init__(title="시범 스크림 모집")
         self.on_submit_form = on_submit_form
-        self.start_input = TextInput(
-            label="시작 시각",
-            placeholder="21:30 또는 12/20 21:30",
-            min_length=3,
-            max_length=11,
+        # 5분 뒤 이후의 첫 정각을 기본값으로 둠
+        default = (now + MIN_LEAD + timedelta(minutes=59)).replace(minute=0, second=0, microsecond=0)
+        self.day_select = Select(
+            options=[
+                discord.SelectOption(label=_format_day(d), value=d.isoformat(), default=d == default.date())
+                for d in day_choices(now)
+            ]
         )
-        self.slots_input = TextInput(
-            label=f"정원 ({MIN_SLOTS}~{MAX_SLOTS}팀)",
-            default=str(MAX_SLOTS),
-            min_length=1,
-            max_length=1,
+        self.hour_select = Select(
+            options=[
+                discord.SelectOption(label=f"{h:02d}시", value=str(h), default=h == default.hour)
+                for h in range(24)
+            ]
         )
-        self.note_input = TextInput(
-            label="메모",
-            placeholder="예: 3라운드",
-            required=False,
-            max_length=NOTE_MAX,
+        self.minute_select = Select(
+            options=[
+                discord.SelectOption(label=f"{m:02d}분", value=str(m), default=m == 0)
+                for m in MINUTE_CHOICES
+            ]
         )
-        self.add_item(self.start_input)
-        self.add_item(self.slots_input)
-        self.add_item(self.note_input)
+        self.add_item(Label(text="날짜", component=self.day_select))
+        self.add_item(Label(text="시", component=self.hour_select))
+        self.add_item(Label(text="분", component=self.minute_select))
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.on_submit_form(
-            interaction, self.start_input.value, self.slots_input.value, self.note_input.value
+            interaction,
+            self.day_select.values[0],
+            int(self.hour_select.values[0]),
+            int(self.minute_select.values[0]),
         )

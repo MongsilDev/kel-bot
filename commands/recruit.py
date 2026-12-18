@@ -12,18 +12,18 @@ from discord.ext import tasks
 
 from commands.ui.layout_helpers import error_view, info_view, success_view
 from commands.ui.recruit_views import (
-    ConfirmView,
+    CloseConfirmView,
     RecruitButton,
     RecruitCreateModal,
     build_board_view,
+    build_own_recruit_view,
     build_recruit_view,
     build_start_notice,
-    format_start,
 )
-from commands.ui.views import check_cooldown
+from commands.ui.views import CancelConfirmView, check_cooldown
 from config.settings import Settings
 from models.application import ApplicationError
-from models.recruit import Recruit, RecruitStatus, RecruitStore, parse_slots, parse_start
+from models.recruit import TEAM_SLOTS, Recruit, RecruitStatus, RecruitStore, make_start
 from services.discord_service import (
     fetch_message_safe,
     fetch_text_channel,
@@ -70,8 +70,7 @@ class RecruitController:
 
     # 게시판 ---------------------------------------------------------------
     def _board_view(self) -> discord.ui.LayoutView:
-        assert self._channel is not None
-        return build_board_view(self.store.open_recruits())
+        return build_board_view()
 
     async def _send_board(self) -> None:
         assert self._channel is not None
@@ -123,7 +122,14 @@ class RecruitController:
                 )
                 return
             if action == "create":
-                await interaction.response.send_modal(RecruitCreateModal(self._on_create))
+                own = next(
+                    (r for r in self.store.open_recruits() if r.creator_id == str(interaction.user.id)),
+                    None,
+                )
+                if own is not None:
+                    await interaction.response.send_message(view=build_own_recruit_view(own), ephemeral=True)
+                    return
+                await interaction.response.send_modal(RecruitCreateModal(self._on_create, now_kst()))
                 return
             recruit = self.store.get(recruit_id or "")
             if recruit is None:
@@ -153,19 +159,18 @@ class RecruitController:
                 pass
 
     async def _on_create(
-        self, interaction: discord.Interaction, raw_start: str, raw_slots: str, note: str
+        self, interaction: discord.Interaction, day: str, hour: int, minute: int
     ) -> None:
         now = now_kst()
         try:
-            start = parse_start(raw_start, now)
-            slots = parse_slots(raw_slots)
+            start = make_start(day, hour, minute, now)
         except ApplicationError as exc:
             await interaction.response.send_message(view=info_view(str(exc)), ephemeral=True)
             return
         async with self.lock:
             try:
                 recruit = self.store.create(
-                    creator_id=str(interaction.user.id), start=start, slots=slots, note=note, now=now
+                    creator_id=str(interaction.user.id), start=start, now=now
                 )
             except ApplicationError as exc:
                 await interaction.response.send_message(view=info_view(str(exc)), ephemeral=True)
@@ -185,8 +190,8 @@ class RecruitController:
         # 게시판 버튼이 채널 맨 아래에 오도록 다시 보냄
         await self._send_board()
         logger.info(
-            "[모집] %s %s, 정원 %d, %s(%s)",
-            recruit.recruit_id, recruit.start_at, slots, interaction.user, interaction.user.id,
+            "[모집] %s %s, %s(%s)",
+            recruit.recruit_id, recruit.start_at, interaction.user, interaction.user.id,
         )
 
     async def _apply(self, interaction: discord.Interaction, recruit: Recruit) -> None:
@@ -213,10 +218,9 @@ class RecruitController:
         logger.info("[모집 신청] %s %s, %s(%s)", recruit.recruit_id, parsed.region, display_name, member.id)
         body = f"`{parsed.region}` 지역으로 신청했습니다."
         if waiting:
-            body += "\n정원이 차서 예비 명단에 등록했습니다."
+            body += f"\n{TEAM_SLOTS}팀이 이미 차서 신청을 예비 명단에 등록했습니다."
         await interaction.response.send_message(view=success_view(body), ephemeral=True)
         await self._refresh_post(recruit)
-        await self.refresh_board()
 
     async def _cancel(self, interaction: discord.Interaction, recruit: Recruit) -> None:
         app = recruit.by_user(str(interaction.user.id))
@@ -238,16 +242,10 @@ class RecruitController:
                 view=success_view(f"`{cancelled.region}` 신청을 취소했습니다.")
             )
             await self._refresh_post(recruit)
-            await self.refresh_board()
 
-        await interaction.response.send_message(
-            view=ConfirmView(
-                f"## 신청 취소 확인\n`{app.region}` 지역 신청을 취소하시겠습니까?",
-                "신청 취소하기",
-                on_confirm,
-            ),
-            ephemeral=True,
-        )
+        confirm_view = CancelConfirmView(region=app.region, on_confirm=on_confirm)
+        await interaction.response.send_message(view=confirm_view, ephemeral=True)
+        confirm_view.origin = interaction
 
     async def _close(self, interaction: discord.Interaction, recruit: Recruit) -> None:
         is_creator = str(interaction.user.id) == recruit.creator_id
@@ -267,16 +265,8 @@ class RecruitController:
             logger.info("[모집 철회] %s, %s", recruit.recruit_id, it.user.id)
             await it.response.edit_message(view=success_view("모집을 취소했습니다."))
             await self._refresh_post(recruit)
-            await self.refresh_board()
 
-        await interaction.response.send_message(
-            view=ConfirmView(
-                f"## 모집 취소 확인\n`{format_start(recruit.start)}` 모집을 취소하시겠습니까?",
-                "모집 취소하기",
-                on_confirm,
-            ),
-            ephemeral=True,
-        )
+        await interaction.response.send_message(view=CloseConfirmView(recruit, on_confirm), ephemeral=True)
 
     # 시작과 정리 -----------------------------------------------------------
     @tasks.loop(seconds=30)
@@ -334,8 +324,6 @@ class RecruitController:
             logger.info("[모집 정리] %s", recruit.recruit_id)
         if any(r.notice_message_id for r in started):
             await self._send_board()
-        elif started or cleanup:
-            await self.refresh_board()
 
     @tick.before_loop
     async def _before_tick(self) -> None:
