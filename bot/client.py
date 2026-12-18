@@ -8,6 +8,7 @@ import discord
 from discord.ext import commands
 
 from commands.dashboard import DashboardController
+from commands.recruit import RecruitController
 from config.settings import Settings
 from models.schedule_manager import ScheduleManager
 
@@ -29,8 +30,13 @@ class KelBot(commands.Bot):
         self.settings = settings
         self.schedule: Optional[ScheduleManager] = None
         self.dashboard: Optional[DashboardController] = None
+        self.recruit: Optional[RecruitController] = None
 
     async def setup_hook(self) -> None:
+        if self.settings.mode == "recruit":
+            self.recruit = RecruitController(self, self.settings)
+            self.recruit.register()
+            return
         self.dashboard = None  # setup 후 채워짐
 
         async def on_draw(result):
@@ -61,8 +67,14 @@ class KelBot(commands.Bot):
         self.dashboard.register_persistent_view()
 
     async def on_ready(self) -> None:
-        assert self.schedule is not None and self.dashboard is not None
         logger.info("로그인 완료: %s (%s)", self.user, self.user.id if self.user else "?")
+        if self.recruit is not None:
+            try:
+                await self.recruit.setup()
+            except Exception:
+                logger.exception("[모집] 초기 설정 실패")
+            return
+        assert self.schedule is not None and self.dashboard is not None
         try:
             await self.dashboard.setup()
         except Exception:

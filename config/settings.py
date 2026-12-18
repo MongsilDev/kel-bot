@@ -46,6 +46,8 @@ class Settings:
     data_dir: Path
     permanent_priority_regions: frozenset[str] = frozenset()
     scrim_label: str = ""
+    # recruit면 고정 스크림 대신 시간을 정하는 모집 게시판을 띄움
+    mode: str = ""
 
 
 def load_settings() -> Settings:
@@ -61,6 +63,7 @@ def load_settings() -> Settings:
         data_dir=DATA_DIR,
         permanent_priority_regions=_regions("PERMANENT_PRIORITY_REGIONS"),
         scrim_label=os.getenv("SCRIM_LABEL", "").strip(),
+        mode=os.getenv("KEL_MODE", "").strip(),
     )
 
 
