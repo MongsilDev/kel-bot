@@ -47,6 +47,7 @@ class RecruitController:
         self.settings = settings
         self.store = RecruitStore.load(settings.data_dir / "recruits.json")
         self.lock = asyncio.Lock()
+        self._board_lock = asyncio.Lock()
         self._board_path: Path = settings.data_dir / "board_message.json"
         self._board: discord.Message | None = None
         self._channel: discord.TextChannel | None = None
@@ -74,14 +75,15 @@ class RecruitController:
 
     async def _send_board(self) -> None:
         assert self._channel is not None
-        old = self._board
-        self._board = await self._channel.send(view=self._board_view(), allowed_mentions=_NO_MENTIONS)
-        save_message_id(self._board_path, self._board.id)
-        if old is not None:
-            try:
-                await old.delete()
-            except discord.HTTPException:
-                logger.warning("이전 게시판 메시지 삭제 실패")
+        async with self._board_lock:
+            old = self._board
+            self._board = await self._channel.send(view=self._board_view(), allowed_mentions=_NO_MENTIONS)
+            save_message_id(self._board_path, self._board.id)
+            if old is not None:
+                try:
+                    await old.delete()
+                except discord.HTTPException:
+                    logger.warning("이전 게시판 메시지 삭제 실패")
 
     async def refresh_board(self) -> None:
         if self._board is None:
@@ -109,6 +111,8 @@ class RecruitController:
     async def handle_action(
         self, interaction: discord.Interaction, action: str, recruit_id: Optional[str]
     ) -> None:
+        if interaction.channel_id != self.settings.apply_channel_id:
+            return
         try:
             if not check_cooldown(interaction.user.id):
                 await interaction.response.send_message(
@@ -287,18 +291,26 @@ class RecruitController:
             cleanup = self.store.cleanup_due(now)
         for recruit in started:
             await self._refresh_post(recruit)
+            if self.store.get(recruit.recruit_id) is None:
+                continue
             late = now - recruit.start > NOTICE_GRACE
             if recruit.status is RecruitStatus.STARTED and recruit.message_id is not None and not late:
-                notice = await self._channel.send(
-                    view=build_start_notice(recruit),
-                    reference=self._channel.get_partial_message(recruit.message_id),
-                    mention_author=False,
-                    allowed_mentions=discord.AllowedMentions(
-                        everyone=False, roles=False, users=True, replied_user=False
-                    ),
-                )
-                recruit.notice_message_id = notice.id
-                self.store.save()
+                try:
+                    notice = await self._channel.send(
+                        view=build_start_notice(recruit),
+                        reference=self._channel.get_partial_message(recruit.message_id).to_reference(
+                            fail_if_not_exists=False
+                        ),
+                        mention_author=False,
+                        allowed_mentions=discord.AllowedMentions(
+                            everyone=False, roles=False, users=True, replied_user=False
+                        ),
+                    )
+                except discord.HTTPException:
+                    logger.exception("[모집] %s 시작 알림 전송 실패", recruit.recruit_id)
+                else:
+                    recruit.notice_message_id = notice.id
+                    self.store.save()
             logger.info("[모집 시작] %s %s, %d팀", recruit.recruit_id, recruit.status.value, len(recruit.confirmed()))
         for recruit in cleanup:
             for message_id in (recruit.message_id, recruit.notice_message_id):
@@ -308,6 +320,8 @@ class RecruitController:
                     await self._channel.get_partial_message(message_id).delete()
                 except discord.NotFound:
                     pass
+                except discord.HTTPException:
+                    logger.warning("[모집] %s 메시지 삭제 실패", recruit.recruit_id)
             async with self.lock:
                 self.store.remove(recruit)
             logger.info("[모집 정리] %s", recruit.recruit_id)
