@@ -86,13 +86,16 @@ class RecruitController:
                     logger.warning("이전 게시판 메시지 삭제 실패")
 
     async def refresh_board(self) -> None:
-        if self._board is None:
+        board = self._board
+        if board is None:
             return
         try:
-            await self._board.edit(view=self._board_view(), allowed_mentions=_NO_MENTIONS)
+            await board.edit(view=self._board_view(), allowed_mentions=_NO_MENTIONS)
         except (discord.NotFound, discord.Forbidden):
-            self._board = None
-            await self._send_board()
+            # 편집하는 사이 _send_board가 게시판을 바꿨으면 다시 보내지 않음
+            if self._board is board:
+                self._board = None
+                await self._send_board()
 
     async def _refresh_post(self, recruit: Recruit) -> None:
         assert self._channel is not None
@@ -313,15 +316,19 @@ class RecruitController:
                     self.store.save()
             logger.info("[모집 시작] %s %s, %d팀", recruit.recruit_id, recruit.status.value, len(recruit.confirmed()))
         for recruit in cleanup:
+            failed = False
             for message_id in (recruit.message_id, recruit.notice_message_id):
                 if message_id is None:
                     continue
                 try:
                     await self._channel.get_partial_message(message_id).delete()
-                except discord.NotFound:
+                except (discord.NotFound, discord.Forbidden):
                     pass
                 except discord.HTTPException:
-                    logger.warning("[모집] %s 메시지 삭제 실패", recruit.recruit_id)
+                    failed = True
+                    logger.warning("[모집] %s 메시지 삭제 실패, 다음 주기에 재시도", recruit.recruit_id)
+            if failed:
+                continue
             async with self.lock:
                 self.store.remove(recruit)
             logger.info("[모집 정리] %s", recruit.recruit_id)
