@@ -36,7 +36,7 @@ def _format_day(d: date) -> str:
 
 def recruit_title(recruit: Recruit) -> str:
     ts = int(recruit.start.timestamp())
-    return f"{_format_day(recruit.start.date())} 시범 스크림 <t:{ts}:t> (<t:{ts}:R>)"
+    return f"{_format_day(recruit.start.date())} 시범 스크림 <t:{ts}:t>"
 
 
 def _team_lines(apps: List[Application], offset: int = 0) -> str:
