@@ -74,13 +74,13 @@ def build_board_view() -> LayoutView:
 
 def _status_line(recruit: Recruit) -> str:
     if recruit.status is RecruitStatus.OPEN:
-        label = "🟢 신청 접수 중"
+        label = "신청 접수 중"
     elif recruit.status is RecruitStatus.STARTED:
-        label = "✅ 신청 마감"
+        label = "신청 마감"
     elif recruit.status is RecruitStatus.UNDERFILLED:
-        label = f"❌ {MIN_TEAMS}팀 미만으로 취소"
+        label = f"{MIN_TEAMS}팀 미만으로 취소"
     else:
-        label = "❌ 모집 취소"
+        label = "모집 취소"
     return f"{label} `{len(recruit.confirmed())} / {TEAM_SLOTS}`팀"
 
 
@@ -98,8 +98,8 @@ def build_recruit_view(recruit: Recruit) -> LayoutView:
         rid = recruit.recruit_id
         children.append(
             ActionRow(
-                RecruitButton("apply", rid, label="신청", style=ButtonStyle.primary, emoji="✏️"),
-                RecruitButton("cancel", rid, label="취소", style=ButtonStyle.secondary, emoji="🗑️"),
+                RecruitButton("apply", rid, label="신청", style=ButtonStyle.primary),
+                RecruitButton("cancel", rid, label="취소", style=ButtonStyle.secondary),
             )
         )
     children.append(
@@ -150,13 +150,13 @@ class CloseConfirmView(LayoutView):
     def __init__(self, recruit: Recruit, on_confirm: Callable[[discord.Interaction], Awaitable[None]]) -> None:
         super().__init__(timeout=60)
         self.on_confirm = on_confirm
-        confirm = Button(label="모집 취소하기", style=ButtonStyle.danger, emoji="⚠️")
+        confirm = Button(label="모집 취소하기", style=ButtonStyle.danger)
         confirm.callback = self._confirm
         back = Button(label="돌아가기", style=ButtonStyle.secondary)
         back.callback = self._back
         self.add_item(
             Container(
-                TextDisplay(content=f"## 🚫 모집 취소 확인\n{recruit_title(recruit)} 모집을 취소하시겠습니까?"),
+                TextDisplay(content=f"## 모집 취소 확인\n{recruit_title(recruit)} 모집을 취소하시겠습니까?"),
                 Separator(),
                 ActionRow(confirm, back),
                 accent_colour=Color.orange(),

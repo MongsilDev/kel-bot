@@ -161,16 +161,16 @@ def _draw_status_label(snapshot: DashboardSnapshot) -> str:
     apps = len(snapshot.applications)
     if snapshot.draw_status is DrawStatus.DONE:
         when = format_kst_short(snapshot.drawn_at)
-        return f"✅ {when} 추첨 완료" if when else "✅ 추첨 완료"
+        return f"{when} 추첨 완료" if when else "추첨 완료"
     if snapshot.draw_status is DrawStatus.CANCELLED:
         if apps == 0:
-            return "🌙 오늘 신청 없이 마감"
-        return f"❌ {snapshot.team_slots}팀 미달로 취소"
+            return "오늘 신청 없이 마감"
+        return f"{snapshot.team_slots}팀 미달로 취소"
     if snapshot.draw_status is DrawStatus.HELD:
         return "⏸️ 추첨 보류 중"
     if not snapshot.application_open:
-        return "🌙 신청 마감"
-    return "🟢 신청 접수 중"
+        return "신청 마감"
+    return "신청 접수 중"
 
 
 def _format_count(snapshot: DashboardSnapshot) -> str:
@@ -194,9 +194,9 @@ def _format_previous_cancel(snapshot: DashboardSnapshot) -> Optional[str]:
         return None
     applicants = prev.get("applicants", 0)
     if applicants == 0:
-        return f"🌙 {d.month}/{d.day} 스크림은 신청 팀이 없어 열리지 않았습니다."
+        return f"{d.month}/{d.day} 스크림은 신청 팀이 없어 열리지 않았습니다."
     return (
-        f"❌ {d.month}/{d.day} 스크림은 {applicants}팀만 신청해 "
+        f"{d.month}/{d.day} 스크림은 {applicants}팀만 신청해 "
         f"{snapshot.team_slots}팀 미달로 취소되었습니다."
     )
 
@@ -244,7 +244,6 @@ class DashboardView(LayoutView):
         self.apply_button = Button(
             label="신청",
             style=ButtonStyle.primary,
-            emoji="✏️",
             custom_id="kel:apply",
             disabled=window_closed,
         )
@@ -252,7 +251,6 @@ class DashboardView(LayoutView):
         self.cancel_button = Button(
             label="취소",
             style=ButtonStyle.secondary,
-            emoji="🗑️",
             custom_id="kel:cancel",
             disabled=window_closed,
         )
@@ -260,7 +258,6 @@ class DashboardView(LayoutView):
         self.priority_button = Button(
             label="우선권",
             style=ButtonStyle.secondary,
-            emoji="⭐",
             custom_id="kel:priority",
         )
         self.priority_button.callback = self._on_priority
@@ -418,7 +415,6 @@ class CancelConfirmView(_EphemeralPanel):
         self.confirm_button = Button(
             label="신청 취소하기",
             style=ButtonStyle.danger,
-            emoji="⚠️",
         )
         self.confirm_button.callback = self._confirm
         self.back_button = Button(
@@ -430,7 +426,7 @@ class CancelConfirmView(_EphemeralPanel):
         container = Container(
             TextDisplay(
                 content=(
-                    f"## 🚫 신청 취소 확인\n"
+                    f"## 신청 취소 확인\n"
                     f"`{region}` 지역 신청을 취소하시겠습니까?"
                 )
             ),
@@ -471,14 +467,13 @@ class PriorityManageView(_EphemeralPanel):
         self.add_button = Button(
             label="추가",
             style=ButtonStyle.success,
-            emoji="➕",
         )
         self.add_button.callback = self._on_add
 
         labels = {r: f"{r} 최우선" if r in super_regions else r for r in removable_regions}
         current = escape_markdown(", ".join(labels.values())) if removable_regions else "없음"
         children = [
-            TextDisplay(content=f"## ⭐ 우선권 {target_label}\n현재 {current}"),
+            TextDisplay(content=f"## 우선권 {target_label}\n현재 {current}"),
             Separator(),
             ActionRow(self.add_button),
         ]
