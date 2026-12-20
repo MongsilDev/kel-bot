@@ -35,7 +35,8 @@ def _format_day(d: date) -> str:
 
 
 def recruit_title(recruit: Recruit) -> str:
-    return f"{_format_day(recruit.start.date())} 시범 스크림 {recruit.start:%H:%M}"
+    ts = int(recruit.start.timestamp())
+    return f"{_format_day(recruit.start.date())} 시범 스크림 <t:{ts}:t> (<t:{ts}:R>)"
 
 
 def _team_lines(apps: List[Application], offset: int = 0) -> str:
@@ -136,7 +137,7 @@ def build_start_notice(recruit: Recruit) -> LayoutView:
     view = LayoutView(timeout=None)
     view.add_item(
         Container(
-            TextDisplay(content=f"`{recruit.start:%H:%M}` 시범 스크림 시작 시각입니다.\n{mentions}"),
+            TextDisplay(content=f"<t:{int(recruit.start.timestamp())}:t> 시범 스크림 시작 시각입니다.\n{mentions}"),
             accent_colour=Color.green(),
         )
     )

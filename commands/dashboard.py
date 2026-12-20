@@ -33,6 +33,10 @@ logger = logging.getLogger("kel-bot.dashboard")
 _STALE_MESSAGE = "추첨이 진행되어 우선권 상태가 변경되었습니다.\n다시 시도해주세요."
 
 
+def _discord_time(dt) -> str:
+    return f"<t:{int(dt.timestamp())}:t>"
+
+
 class DashboardController:
     """대시보드 메시지 관리 + 버튼 콜백 + 추첨 결과 공지."""
 
@@ -118,6 +122,7 @@ class DashboardController:
             key=lambda e: e.removed_at,
         )
         s = self.settings
+        d = date_cls.fromisoformat(scrim_date)
         return DashboardSnapshot(
             scrim_date=scrim_date,
             team_slots=self.settings.team_slots,
@@ -129,19 +134,18 @@ class DashboardController:
             draw_status=state.draw_state.status,
             drawn_at=state.draw_state.drawn_at,
             application_open=application_open,
-            reset_at=f"{s.reset_hour:02d}:00",
-            draw_at=f"{s.draw_hour:02d}:{s.draw_minute:02d}",
-            deadline_at=f"{s.deadline_hour:02d}:00",
+            reset_at=_discord_time(kst_at(d - timedelta(days=1), s.reset_hour)),
+            draw_at=_discord_time(kst_at(d, s.draw_hour, s.draw_minute)),
+            deadline_at=_discord_time(kst_at(d, s.deadline_hour)),
             previous_cancel=state.draw_state.previous_cancel,
             removal_log=removal_log,
             scrim_label=s.scrim_label,
         )
 
     def _closed_message(self) -> str:
-        return (
-            "신청이 마감되었습니다.\n"
-            f"다음 스크림은 `{self.settings.reset_hour:02d}:00`부터 신청할 수 있습니다."
-        )
+        d = date_cls.fromisoformat(self.schedule.state.draw_state.scrim_date)
+        opens = _discord_time(kst_at(d, self.settings.reset_hour))
+        return f"신청이 마감되었습니다.\n다음 스크림은 {opens}부터 신청할 수 있습니다."
 
     def _is_application_window_open(self, scrim_date: str) -> bool:
         state = self.schedule.state

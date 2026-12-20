@@ -179,6 +179,8 @@ def _format_count(snapshot: DashboardSnapshot) -> str:
         _has_groups(snapshot) or total >= TWO_COMPANY_TEAMS
     ):
         return f"`{total}`팀, 두 중대 편성"
+    if total > snapshot.team_slots:
+        return f"`{total}`팀 신청, 추첨으로 `{snapshot.team_slots}`팀"
     return f"`{total} / {snapshot.team_slots}`팀"
 
 
@@ -328,8 +330,8 @@ class DashboardView(LayoutView):
         children.append(
             TextDisplay(
                 content=(
-                    f"-# `{snapshot.reset_at}` 초기화, `{snapshot.draw_at}` 추첨, "
-                    f"`{snapshot.deadline_at}` 마감\n"
+                    f"-# {snapshot.reset_at} 초기화, {snapshot.draw_at} 추첨, "
+                    f"{snapshot.deadline_at} 마감\n"
                     "-# 닉네임 형식: `지역) 닉네임`"
                 )
             )

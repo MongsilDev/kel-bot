@@ -350,9 +350,13 @@ def test_snapshot_fills_super_sets(tmp_path):
     snap = ctrl._current_snapshot()
     assert snap.super_regions == {"대전"}
     assert snap.next_day_super_regions == {"광주"}
+    import re
+    for value in (snap.reset_at, snap.draw_at, snap.deadline_at):
+        assert re.fullmatch(r"<t:\d+:t>", value)
 
 
 def test_count_shows_two_companies_only_at_16():
-    assert _format_count(_snapshot(_apps(_regions(14)), (), ())) == "`14 / 8`팀"
-    assert _format_count(_snapshot(_apps(_regions(15)), (), ())) == "`15 / 8`팀"
+    assert _format_count(_snapshot(_apps(_regions(8)), (), ())) == "`8 / 8`팀"
+    assert _format_count(_snapshot(_apps(_regions(14)), (), ())) == "`14`팀 신청, 추첨으로 `8`팀"
+    assert _format_count(_snapshot(_apps(_regions(15)), (), ())) == "`15`팀 신청, 추첨으로 `8`팀"
     assert _format_count(_snapshot(_apps(_regions(16)), (), ())) == "`16`팀, 두 중대 편성"
