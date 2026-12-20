@@ -275,7 +275,7 @@ def test_pending_markers():
     apps = _apps(["대전", "광주", "부산"])
     out = _format_pending_lines(_snapshot(apps, {"대전", "광주"}, {"대전"})).splitlines()
     assert out[0] == "` 1.` 🌟 대전) name"
-    assert out[1] == "` 2.` ★ 광주) name"
+    assert out[1] == "` 2.` ⭐ 광주) name"
     assert out[2] == "` 3.` 　 부산) name"
 
 
@@ -287,7 +287,7 @@ def test_selected_markers():
     apps[1].had_priority = True
     text = _texts(_view(_snapshot(apps, set(), set(), status=DrawStatus.DONE)))
     assert "` 1.` 🌟 대전) name" in text
-    assert "` 2.` ★ 광주) name" in text
+    assert "` 2.` ⭐ 광주) name" in text
 
 
 def test_manage_panel_labels():

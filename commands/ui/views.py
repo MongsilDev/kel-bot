@@ -94,7 +94,7 @@ def _format_pending_lines(snapshot: DashboardSnapshot) -> str:
         if app.region in snapshot.super_regions:
             marker = "🌟 "
         elif app.region in snapshot.priority_regions:
-            marker = "★ "
+            marker = "⭐ "
         else:
             marker = "　 "
         lines.append(f"`{idx:>2}.` {marker}{escape_markdown(app.applicant_display)}")
@@ -104,7 +104,7 @@ def _format_pending_lines(snapshot: DashboardSnapshot) -> str:
 def _had_marker(app: Application) -> str:
     if app.had_super:
         return "🌟 "
-    return "★ " if app.had_priority else "　 "
+    return "⭐ " if app.had_priority else "　 "
 
 
 def _format_selected_lines(snapshot: DashboardSnapshot) -> str:
