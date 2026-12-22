@@ -19,7 +19,8 @@ def read_json(path: Path, default: Any) -> Any:
     try:
         with path.open("r", encoding="utf-8") as f:
             return json.load(f)
-    except (json.JSONDecodeError, OSError):
+    # OSError까지 잡으면 다음 저장이 정상 파일을 기본값으로 덮어씀
+    except ValueError:
         backup = path.with_name(f"{path.name}.corrupt-{datetime.now():%Y%m%d-%H%M%S}")
         try:
             shutil.copy2(path, backup)
