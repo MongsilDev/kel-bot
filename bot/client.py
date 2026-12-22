@@ -24,8 +24,6 @@ class KelBot(commands.Bot):
 
     def __init__(self, settings: Settings) -> None:
         intents = discord.Intents.default()
-        intents.message_content = False
-        intents.members = True
         super().__init__(
             command_prefix="!kel_unused_",
             intents=intents,
