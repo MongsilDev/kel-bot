@@ -50,6 +50,9 @@ class KelBot(commands.Bot):
         self.dashboard = DashboardController(self, self.settings, self.schedule)
         self.dashboard.register_persistent_view()
 
+    async def on_message(self, message: discord.Message) -> None:
+        """텍스트 명령을 처리하지 않음. 기본 동작은 모르는 명령을 오류로 남겨, DM으로 보낸 글이 Sentry 이슈 제목이 됨"""
+
     async def on_ready(self) -> None:
         logger.info("로그인 완료: %s (%s)", self.user, self.user.id if self.user else "?")
         if self.recruit is not None:
