@@ -34,7 +34,7 @@ class Application:
     had_super: bool = False
     status: ApplicationStatus = ApplicationStatus.PENDING
     group: str | None = None  # 두 중대 편성 시 "A"(1중대) / "B"(2중대)
-    draw_order: int | None = None  # 추첨 시 조 내 무작위 표시 순서 (셔플 결과 고정)
+    draw_order: int | None = None  # 조 내 추첨 순서. 화면은 저장된 목록 순서로 표시
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -148,6 +148,10 @@ class ApplicationStore:
         app.status = ApplicationStatus.CANCELLED
         self.save()
         return app
+
+    def arrange_for_display(self) -> None:
+        """추첨 결과 화면의 번호가 추첨 순서와 같도록 목록을 정렬. 저장은 mark_status에서."""
+        self.applications.sort(key=lambda a: (a.draw_order is None, a.group or "", a.draw_order or 0))
 
     def mark_status(self, team_ids: Iterable[str], status: ApplicationStatus) -> None:
         wanted = set(team_ids)

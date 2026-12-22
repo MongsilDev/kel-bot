@@ -144,6 +144,7 @@ class DrawOrchestrator:
             for i, a in enumerate(draw_seq):
                 a.draw_order = i
 
+        self.applications.arrange_for_display()
         self.applications.mark_status((a.team_id for a in selected), ApplicationStatus.SELECTED)
         self.applications.mark_status((a.team_id for a in rejected), ApplicationStatus.REJECTED)
 
