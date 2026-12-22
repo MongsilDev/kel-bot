@@ -33,9 +33,7 @@ def _manager(tmp_path, calls):
     return ScheduleManager(
         _settings(tmp_path),
         tmp_path,
-        on_draw=make("draw"),
         on_state_changed=make("state"),
-        on_deadline_cancelled=make("deadline_cancelled"),
         on_reset=make("reset"),
     )
 

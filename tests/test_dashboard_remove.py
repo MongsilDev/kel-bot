@@ -73,9 +73,7 @@ def _controller(tmp_path):
     mgr = ScheduleManager(
         settings,
         tmp_path,
-        on_draw=_noop,
         on_state_changed=_noop,
-        on_deadline_cancelled=_noop,
         on_reset=_noop,
     )
     ctrl = DashboardController(bot=object(), settings=settings, schedule=mgr)
@@ -267,9 +265,7 @@ def _controller_with_permanent(tmp_path, permanent):
     mgr = ScheduleManager(
         settings,
         tmp_path,
-        on_draw=_noop,
         on_state_changed=_noop,
-        on_deadline_cancelled=_noop,
         on_reset=_noop,
     )
     ctrl = DashboardController(bot=object(), settings=settings, schedule=mgr)

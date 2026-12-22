@@ -385,10 +385,3 @@ class DashboardController:
             )
         finally:
             await self.refresh()
-
-    # 추첨/데드라인 이벤트는 대시보드만 갱신
-    async def announce_draw(self) -> None:
-        await self.refresh()
-
-    async def announce_deadline_cancelled(self) -> None:
-        await self.refresh()

@@ -36,7 +36,7 @@ def test_daily_cycle_across_new_year(tmp_path, monkeypatch, reset_hour, teams):
     clock.now = datetime(2026, 12, 29, reset_hour, 0, tzinfo=KST)
 
     def build():
-        manager = ScheduleManager(settings, tmp_path, _noop, _noop, _noop, _noop)
+        manager = ScheduleManager(settings, tmp_path, _noop, _noop)
         return manager, DashboardController(object(), settings, manager)
 
     manager, board = build()
@@ -75,7 +75,7 @@ def test_next_day_priority_crosses_new_year(tmp_path, monkeypatch):
     clock = _Clock(monkeypatch)
     clock.now = datetime(2026, 12, 31, 0, 30, tzinfo=KST)
     settings = Settings("x", 1, 21, 0, 30, 17, 8, tmp_path)
-    manager = ScheduleManager(settings, tmp_path, _noop, _noop, _noop, _noop)
+    manager = ScheduleManager(settings, tmp_path, _noop, _noop)
     for i in range(10):
         manager.state.applications.add(region=f"지역{i}", applicant_id=str(i), applicant_display=f"지역{i}) 가")
     asyncio.run(manager._run_draw())

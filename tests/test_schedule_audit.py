@@ -23,9 +23,7 @@ def _manager(tmp_path):
     return ScheduleManager(
         settings,
         tmp_path,
-        on_draw=_noop,
         on_state_changed=_noop,
-        on_deadline_cancelled=_noop,
         on_reset=_noop,
     )
 

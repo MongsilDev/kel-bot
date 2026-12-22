@@ -13,7 +13,7 @@ from discord.ext import tasks
 
 from config.settings import Settings
 from models.application import ApplicationStore
-from models.draw_orchestrator import DrawOrchestrator, DrawResult
+from models.draw_orchestrator import DrawOrchestrator
 from models.draw_state import DrawState, DrawStatus
 from models.priority import PriorityStore
 from models.priority_audit import PriorityAuditStore
@@ -22,8 +22,7 @@ from utils.time import KST, current_scrim_date, kst_at, now_kst, scrim_date_for
 logger = logging.getLogger("kel-bot.schedule_manager")
 
 
-DrawCallback = Callable[[DrawResult], Awaitable[None]]
-SimpleCallback = Callable[[], Awaitable[None]]
+Callback = Callable[[], Awaitable[None]]
 
 # tasks.loop가 예정 시각보다 조금 일찍 깨는 경우를 허용하는 폭
 _EARLY_WAKE = timedelta(minutes=1)
@@ -50,16 +49,12 @@ class ScheduleManager:
         self,
         settings: Settings,
         data_dir: Path,
-        on_draw: DrawCallback,
-        on_state_changed: SimpleCallback,
-        on_deadline_cancelled: SimpleCallback,
-        on_reset: SimpleCallback,
+        on_state_changed: Callback,
+        on_reset: Callback,
     ) -> None:
         self.settings = settings
         self.data_dir = data_dir
-        self.on_draw = on_draw
         self.on_state_changed = on_state_changed
-        self.on_deadline_cancelled = on_deadline_cancelled
         self.on_reset = on_reset
 
         self._lock = asyncio.Lock()
@@ -86,7 +81,7 @@ class ScheduleManager:
         )
 
     @staticmethod
-    def _guarded(name: str, job: SimpleCallback) -> SimpleCallback:
+    def _guarded(name: str, job: Callback) -> Callback:
         # tasks.loop는 예외 한 번에 영구 정지
         async def runner() -> None:
             try:
@@ -116,10 +111,10 @@ class ScheduleManager:
     # 부팅 시 보정 ----------------------------------------------------------
     async def catch_up(self) -> None:
         async with self._lock:
-            await self._catch_up_locked()
+            self._catch_up_locked()
         await self.on_state_changed()
 
-    async def _catch_up_locked(self) -> None:
+    def _catch_up_locked(self) -> None:
         time_based = current_scrim_date(self.settings.reset_hour).isoformat()
         # 저장된 일자가 과거면 시간 기준으로 catch-up (놓친 리셋). 미래/현재면 그대로.
         if self._state.draw_state.scrim_date < time_based:
@@ -135,20 +130,15 @@ class ScheduleManager:
         deadline_at = kst_at(scrim_date_obj, self.settings.deadline_hour, 0)
 
         if moment >= draw_at and self._state.draw_state.status == DrawStatus.PENDING:
-            result = self.orchestrator().attempt_primary_draw()
-            if result is not None:
-                await self.on_draw(result)
+            self.orchestrator().attempt_primary_draw()
 
         if self._state.draw_state.status == DrawStatus.HELD:
-            result = self.orchestrator().attempt_instant_draw()
-            if result is not None:
-                await self.on_draw(result)
+            self.orchestrator().attempt_instant_draw()
 
         if moment >= deadline_at and not self._state.draw_state.deadline_processed:
             cancelled = self.orchestrator().force_deadline_cancel()
             if cancelled:
                 self._early_reset_to_next_day()
-                await self.on_deadline_cancelled()
 
         # 부팅 직전 미진행 확정 상태로 종료된 경우 D+1로 전환 (안전망)
         if (
@@ -186,9 +176,7 @@ class ScheduleManager:
     # 이벤트 트리거 ---------------------------------------------------------
     async def trigger_instant_draw_if_ready(self) -> None:
         async with self._lock:
-            result = self.orchestrator().attempt_instant_draw()
-        if result is not None:
-            await self.on_draw(result)
+            self.orchestrator().attempt_instant_draw()
 
     # 스케줄러 라이프사이클 -------------------------------------------------
     def start(self) -> None:
@@ -247,10 +235,7 @@ class ScheduleManager:
                 )
             else:
                 logger.info("[스케줄] 1차 추첨 스킵 - 상태: %s", already.value)
-        if result is not None:
-            await self.on_draw(result)
-        else:
-            await self.on_state_changed()
+        await self.on_state_changed()
 
     async def _run_deadline(self) -> None:
         async with self._lock:

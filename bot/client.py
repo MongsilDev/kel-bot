@@ -43,31 +43,11 @@ class KelBot(commands.Bot):
             self.recruit = RecruitController(self, self.settings)
             self.recruit.register()
             return
-        self.dashboard = None  # setup 후 채워짐
-
-        async def on_draw(result):
-            assert self.dashboard is not None
-            await self.dashboard.announce_draw()
-
-        async def on_state_changed():
-            if self.dashboard is not None:
-                await self.dashboard.refresh()
-
-        async def on_deadline_cancelled():
-            if self.dashboard is not None:
-                await self.dashboard.announce_deadline_cancelled()
-
-        async def on_reset():
-            if self.dashboard is not None:
-                await self.dashboard.recreate()
-
         self.schedule = ScheduleManager(
             settings=self.settings,
             data_dir=self.settings.data_dir,
-            on_draw=on_draw,
-            on_state_changed=on_state_changed,
-            on_deadline_cancelled=on_deadline_cancelled,
-            on_reset=on_reset,
+            on_state_changed=lambda: self.dashboard.refresh(),
+            on_reset=lambda: self.dashboard.recreate(),
         )
         self.dashboard = DashboardController(self, self.settings, self.schedule)
         self.dashboard.register_persistent_view()
