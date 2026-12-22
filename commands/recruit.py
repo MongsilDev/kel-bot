@@ -9,7 +9,7 @@ from typing import Optional
 import discord
 from discord.ext import tasks
 
-from commands.ui.layout_helpers import error_view, info_view, success_view
+from commands.ui.layout_helpers import error_view, info_view, report_error, success_view
 from commands.ui.recruit_views import (
     CloseConfirmView,
     RecruitButton,
@@ -29,7 +29,6 @@ from utils.time import now_kst
 
 logger = logging.getLogger("kel-bot.recruit")
 
-_UNKNOWN_INTERACTION = 10062
 _UNKNOWN_MESSAGE = 10008
 _NO_MENTIONS = discord.AllowedMentions.none()
 # 봇이 꺼져 있다 늦게 켜졌으면 지난 시작 알림은 보내지 않음
@@ -155,19 +154,7 @@ class RecruitController:
             elif action == "close":
                 await self._close(interaction, recruit)
         except Exception as exc:  # noqa: BLE001
-            if isinstance(exc, discord.NotFound) and exc.code == _UNKNOWN_INTERACTION:
-                logger.warning("%s: interaction 만료", action)
-                return
-            logger.exception("%s 예외", action)
-            if interaction.response.is_done():
-                return
-            try:
-                await interaction.response.send_message(
-                    view=error_view("처리 중 오류가 발생했습니다.\n잠시 후 다시 시도해주세요."),
-                    ephemeral=True,
-                )
-            except discord.HTTPException:
-                pass
+            await report_error(interaction, action, exc)
 
     async def _on_create(
         self, interaction: discord.Interaction, day: str, hour: int, minute: int
@@ -296,7 +283,9 @@ class RecruitController:
             finally:
                 await self._refresh_post(recruit)
 
-        await interaction.response.send_message(view=CloseConfirmView(recruit, on_confirm), ephemeral=True)
+        confirm_view = CloseConfirmView(recruit, on_confirm)
+        await interaction.response.send_message(view=confirm_view, ephemeral=True)
+        confirm_view.origin = interaction
 
     # 시작과 정리 -----------------------------------------------------------
     @tasks.loop(seconds=30)

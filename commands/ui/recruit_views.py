@@ -21,7 +21,8 @@ from discord.ui import (
 from discord.utils import escape_markdown
 
 from models.application import Application
-from commands.ui.layout_helpers import info_view
+from commands.ui.layout_helpers import report_error
+from commands.ui.views import ConfirmView
 from models.recruit import MIN_LEAD, MIN_TEAMS, MINUTE_CHOICES, TEAM_SLOTS, Recruit, RecruitStatus, day_choices
 
 _WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
@@ -144,32 +145,14 @@ def build_start_notice(recruit: Recruit) -> LayoutView:
     return view
 
 
-class CloseConfirmView(LayoutView):
-    """모집 취소 확인 창. 20시, 22시의 신청 취소 확인 창과 같은 구성."""
-
+class CloseConfirmView(ConfirmView):
     def __init__(self, recruit: Recruit, on_confirm: Callable[[discord.Interaction], Awaitable[None]]) -> None:
-        super().__init__(timeout=60)
-        self.on_confirm = on_confirm
-        confirm = Button(label="모집 취소하기", style=ButtonStyle.danger)
-        confirm.callback = self._confirm
-        back = Button(label="돌아가기", style=ButtonStyle.secondary)
-        back.callback = self._back
-        self.add_item(
-            Container(
-                TextDisplay(content=f"## 모집 취소 확인\n{recruit_title(recruit)} 모집을 취소하시겠습니까?"),
-                Separator(),
-                ActionRow(confirm, back),
-                accent_colour=Color.orange(),
-            )
+        super().__init__(
+            body=f"## 모집 취소 확인\n{recruit_title(recruit)} 모집을 취소하시겠습니까?",
+            confirm_label="모집 취소하기",
+            kept_message="모집을 취소하지 않았습니다.",
+            on_confirm=on_confirm,
         )
-
-    async def _confirm(self, interaction: discord.Interaction) -> None:
-        self.stop()
-        await self.on_confirm(interaction)
-
-    async def _back(self, interaction: discord.Interaction) -> None:
-        self.stop()
-        await interaction.response.edit_message(view=info_view("모집을 취소하지 않았습니다."))
 
 
 class RecruitCreateModal(Modal):
@@ -207,3 +190,6 @@ class RecruitCreateModal(Modal):
             int(self.hour_select.values[0]),
             int(self.minute_select.values[0]),
         )
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
+        await report_error(interaction, type(self).__name__, error)

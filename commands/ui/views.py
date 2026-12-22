@@ -23,10 +23,7 @@ from discord.ui import (
 
 from discord.utils import escape_markdown
 
-from commands.ui.layout_helpers import (
-    error_view,
-    info_view,
-)
+from commands.ui.layout_helpers import info_view, report_error
 from models.application import Application, ApplicationStatus
 from models.draw_orchestrator import TWO_COMPANY_TEAMS
 from models.draw_state import DrawStatus
@@ -35,8 +32,6 @@ from models.priority_audit import RemovalEntry
 _WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
 
 logger = logging.getLogger("kel-bot.views")
-
-_UNKNOWN_INTERACTION = 10062
 
 ApplyHandler = Callable[[discord.Interaction], Awaitable[None]]
 CancelHandler = Callable[[discord.Interaction], Awaitable[None]]
@@ -366,24 +361,10 @@ class DashboardView(LayoutView):
                 return
             await handler(interaction)
         except Exception as exc:  # noqa: BLE001
-            if isinstance(exc, discord.NotFound) and exc.code == _UNKNOWN_INTERACTION:
-                # 3초 응답 기한이 지난 interaction은 어떤 응답도 404라 오류 안내를 보내지 않음
-                elapsed = (discord.utils.utcnow() - interaction.created_at).total_seconds()
-                logger.warning("%s: interaction 만료, 클릭 뒤 %.1f초", name, elapsed)
-                return
-            logger.exception("%s 예외", name)
-            if interaction.response.is_done():
-                return
-            try:
-                await interaction.response.send_message(
-                    view=error_view("처리 중 오류가 발생했습니다.\n잠시 후 다시 시도해주세요."),
-                    ephemeral=True,
-                )
-            except discord.HTTPException as send_exc:
-                logger.warning("%s: 오류 안내 전송 실패 %s", name, send_exc)
+            await report_error(interaction, name, exc)
 
 
-class _EphemeralPanel(LayoutView):
+class EphemeralPanel(LayoutView):
     """시간이 지나면 닫히는 ephemeral 패널. 응답 직후 origin 지정 필요."""
 
     origin: Optional[discord.Interaction] = None
@@ -398,43 +379,39 @@ class _EphemeralPanel(LayoutView):
         except discord.HTTPException:
             pass
 
+    async def on_error(self, interaction: discord.Interaction, error: Exception, item) -> None:
+        await report_error(interaction, type(self).__name__, error)
+
 
 # 취소 확인 -----------------------------------------------------------------
-class CancelConfirmView(_EphemeralPanel):
-    """취소 확인 LayoutView (ephemeral)."""
+class ConfirmView(EphemeralPanel):
+    """되돌릴 수 없는 취소를 한 번 더 묻는 ephemeral 창."""
 
     def __init__(
         self,
-        region: str,
+        *,
+        body: str,
+        confirm_label: str,
+        kept_message: str,
         on_confirm: Callable[[discord.Interaction], Awaitable[None]],
     ) -> None:
         super().__init__(timeout=60)
-        self.region = region
+        self.kept_message = kept_message
         self.on_confirm = on_confirm
 
-        self.confirm_button = Button(
-            label="신청 취소하기",
-            style=ButtonStyle.danger,
-        )
+        self.confirm_button = Button(label=confirm_label, style=ButtonStyle.danger)
         self.confirm_button.callback = self._confirm
-        self.back_button = Button(
-            label="돌아가기",
-            style=ButtonStyle.secondary,
-        )
+        self.back_button = Button(label="돌아가기", style=ButtonStyle.secondary)
         self.back_button.callback = self._back
 
-        container = Container(
-            TextDisplay(
-                content=(
-                    f"## 신청 취소 확인\n"
-                    f"`{region}` 지역 신청을 취소하시겠습니까?"
-                )
-            ),
-            Separator(),
-            ActionRow(self.confirm_button, self.back_button),
-            accent_colour=Color.orange(),
+        self.add_item(
+            Container(
+                TextDisplay(content=body),
+                Separator(),
+                ActionRow(self.confirm_button, self.back_button),
+                accent_colour=Color.orange(),
+            )
         )
-        self.add_item(container)
 
     async def _confirm(self, interaction: discord.Interaction) -> None:
         self.stop()
@@ -442,13 +419,23 @@ class CancelConfirmView(_EphemeralPanel):
 
     async def _back(self, interaction: discord.Interaction) -> None:
         self.stop()
-        await interaction.response.edit_message(
-            view=info_view("신청을 취소하지 않았습니다."),
+        await interaction.response.edit_message(view=info_view(self.kept_message))
+
+
+class CancelConfirmView(ConfirmView):
+    def __init__(
+        self, region: str, on_confirm: Callable[[discord.Interaction], Awaitable[None]]
+    ) -> None:
+        super().__init__(
+            body=f"## 신청 취소 확인\n`{region}` 지역 신청을 취소하시겠습니까?",
+            confirm_label="신청 취소하기",
+            kept_message="신청을 취소하지 않았습니다.",
+            on_confirm=on_confirm,
         )
 
 
 # 우선권 관리 ---------------------------------------------------------------
-class PriorityManageView(_EphemeralPanel):
+class PriorityManageView(EphemeralPanel):
     """우선권 관리 패널 (ephemeral): 추가 버튼 + 제거 지역 Select."""
 
     def __init__(
@@ -519,3 +506,6 @@ class PriorityAddModal(Modal):
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await self.on_submit_region(interaction, self.region_input.value)
+
+    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
+        await report_error(interaction, type(self).__name__, error)
