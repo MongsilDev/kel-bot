@@ -1,8 +1,8 @@
 # Discord 봇
-discord.py>=2.7.0
+discord.py>=2.7.0,<3
 
 # 환경변수 관리
-python-dotenv>=1.0.0
+python-dotenv>=1.0.0,<2
 
 # 장애 추적
-sentry-sdk>=2.0.0
+sentry-sdk>=2.0.0,<3

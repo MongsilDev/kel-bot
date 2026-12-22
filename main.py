@@ -34,6 +34,8 @@ sentry_sdk.init(
     traces_sample_rate=0.1,
     before_send=_sentry_before_send,
 )
+# 세 프로그램이 DSN을 함께 쓰므로 어느 봇의 오류인지 구분
+sentry_sdk.get_global_scope().set_tag("instance", SETTINGS.data_dir.name)
 
 
 def main() -> None:
