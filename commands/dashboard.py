@@ -20,7 +20,7 @@ from models.application import ApplicationError
 from models.draw_state import DrawStatus
 from models.schedule_manager import ScheduleManager
 from services.discord_service import StickyMessage
-from utils.nickname import NicknameFormatError, parse as parse_nickname
+from utils.nickname import NicknameFormatError, parse_region
 from utils.time import kst_at, now_kst
 
 logger = logging.getLogger("kel-bot.dashboard")
@@ -145,7 +145,7 @@ class DashboardController:
         member = interaction.user
         display_name = getattr(member, "display_name", None) or member.name
         try:
-            parsed = parse_nickname(display_name)
+            region = parse_region(display_name)
         except NicknameFormatError as exc:
             await interaction.response.send_message(
                 view=error_view(str(exc)),
@@ -164,10 +164,10 @@ class DashboardController:
             priorities = self.schedule.state.priorities
             try:
                 scrim_date = self.schedule.state.draw_state.scrim_date
-                had_priority = priorities.has(parsed.region, scrim_date)
-                had_super = parsed.region in priorities.super_regions_for(scrim_date)
+                had_priority = priorities.has(region, scrim_date)
+                had_super = region in priorities.super_regions_for(scrim_date)
                 store.add(
-                    region=parsed.region,
+                    region=region,
                     applicant_id=str(member.id),
                     applicant_display=display_name,
                     had_priority=had_priority,
@@ -182,17 +182,17 @@ class DashboardController:
 
         logger.info(
             "[신청] %s, %s(%s)%s",
-            parsed.region,
+            region,
             display_name,
             member.id,
             " [최우선]" if had_super else " [우선권]" if had_priority else "",
         )
         if had_super:
-            body = f"`{parsed.region}` 지역으로 신청했습니다.\n최우선이 적용되었습니다."
+            body = f"`{region}` 지역으로 신청했습니다.\n최우선이 적용되었습니다."
         elif had_priority:
-            body = f"`{parsed.region}` 지역으로 신청했습니다.\n우선권이 적용되었습니다."
+            body = f"`{region}` 지역으로 신청했습니다.\n우선권이 적용되었습니다."
         else:
-            body = f"`{parsed.region}` 지역으로 신청했습니다."
+            body = f"`{region}` 지역으로 신청했습니다."
         try:
             await interaction.response.send_message(
                 view=success_view(body),

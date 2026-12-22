@@ -24,7 +24,7 @@ from config.settings import Settings
 from models.application import ApplicationError
 from models.recruit import TEAM_SLOTS, Recruit, RecruitStatus, RecruitStore, make_start
 from services.discord_service import FailureStreak, StickyMessage, fetch_text_channel
-from utils.nickname import NicknameFormatError, parse as parse_nickname
+from utils.nickname import NicknameFormatError, parse_region
 from utils.time import now_kst
 
 logger = logging.getLogger("kel-bot.recruit")
@@ -200,7 +200,7 @@ class RecruitController:
         member = interaction.user
         display_name = getattr(member, "display_name", None) or member.name
         try:
-            parsed = parse_nickname(display_name)
+            region = parse_region(display_name)
         except NicknameFormatError as exc:
             await interaction.response.send_message(view=error_view(str(exc)), ephemeral=True)
             return
@@ -208,7 +208,7 @@ class RecruitController:
             try:
                 self.store.apply(
                     recruit,
-                    region=parsed.region,
+                    region=region,
                     applicant_id=str(member.id),
                     applicant_display=display_name,
                     now=now_kst(),
@@ -217,8 +217,8 @@ class RecruitController:
                 await interaction.response.send_message(view=info_view(str(exc)), ephemeral=True)
                 return
             waiting = recruit.by_user(str(member.id)) in recruit.waiting()
-        logger.info("[모집 신청] %s %s, %s(%s)", recruit.recruit_id, parsed.region, display_name, member.id)
-        body = f"`{parsed.region}` 지역으로 신청했습니다."
+        logger.info("[모집 신청] %s %s, %s(%s)", recruit.recruit_id, region, display_name, member.id)
+        body = f"`{region}` 지역으로 신청했습니다."
         if waiting:
             body += f"\n{TEAM_SLOTS}팀이 이미 차서 신청을 예비 명단에 등록했습니다."
         try:
