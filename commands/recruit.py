@@ -100,6 +100,9 @@ class RecruitController:
                 )
             except Exception as exc:
                 if isinstance(exc, discord.NotFound) and exc.code == _UNKNOWN_MESSAGE:
+                    if recruit.notice_message_id is not None:
+                        # 정리 주기에 시작 알림을 지우려면 기록이 필요
+                        return
                     # 누군가 모집 글을 직접 지웠으면 모집도 끝낸다
                     logger.info("[모집] %s 글이 지워져 모집 삭제", rid)
                     self.store.remove(recruit)

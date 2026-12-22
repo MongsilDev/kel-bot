@@ -139,3 +139,19 @@ def test_create_failure_is_reported_and_not_kept(env):
     env.channel.fail["send"] = [server_error()]
     assert _submit(ctrl) == ["defer", "followup"]
     assert ctrl.store.recruits == []
+
+
+def test_notice_is_cleaned_up_after_post_was_deleted(env):
+    ctrl = env.boot()
+    _opened(env, ctrl)
+    env.clock.now = START
+    _tick(ctrl)
+    notice_id = ctrl.store.recruits[0].notice_message_id
+    del env.channel.messages[50]
+    ctrl = env.boot()
+    ctrl._stale_posts.add(ctrl.store.recruits[0].recruit_id)
+    _tick(ctrl)
+    assert notice_id in env.channel.messages
+    env.clock.now = START + timedelta(hours=4)
+    _tick(ctrl)
+    assert notice_id not in env.channel.messages and ctrl.store.recruits == []
