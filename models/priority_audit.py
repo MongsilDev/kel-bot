@@ -15,7 +15,7 @@ class RemovalEntry:
     actor_name: str
     removed_at: str  # ISO8601, 이벤트 발생 시각
     scrim_date: str
-    action: str = "revoke"  # "grant"(부여) | "revoke"(제거)
+    action: str  # "grant"(부여) | "revoke"(제거)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -28,7 +28,7 @@ class RemovalEntry:
             actor_name=data["actor_name"],
             removed_at=data["removed_at"],
             scrim_date=data["scrim_date"],
-            action=data.get("action", "revoke"),  # 구버전 로그는 제거로 간주
+            action=data["action"],
         )
 
 
@@ -55,7 +55,7 @@ class PriorityAuditStore:
         actor_id: str,
         actor_name: str,
         scrim_date: str,
-        action: str = "revoke",
+        action: str,
     ) -> RemovalEntry:
         entry = RemovalEntry(
             region=region,

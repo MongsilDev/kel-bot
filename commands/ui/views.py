@@ -166,7 +166,7 @@ def _format_removal_log_lines(entries: List[RemovalEntry]) -> str:
         lines.append(f"-# 이전 변경 {hidden}건 생략")
     for e in entries[-_MAX_LOG_LINES:]:
         when = format_kst_short(e.removed_at) or e.removed_at
-        mark = "➕" if getattr(e, "action", "revoke") == "grant" else "➖"
+        mark = "➕" if e.action == "grant" else "➖"
         lines.append(f"`{when}` {mark} {escape_markdown(e.region)} <@{e.actor_id}>")
     return "\n".join(lines)
 

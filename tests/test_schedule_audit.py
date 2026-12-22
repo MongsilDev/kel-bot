@@ -42,6 +42,7 @@ def test_daily_reset_purges_old_audit(tmp_path):
             actor_name="홍길동",
             removed_at="2020-01-01T00:00:00+09:00",
             scrim_date="2020-01-01",
+            action="revoke",
         )
     )
     asyncio.run(mgr._run_reset())

@@ -22,11 +22,7 @@ async def run_bot(settings: Settings) -> None:
         asyncio.create_task(bot.close())
 
     for sig in (signal.SIGINT, signal.SIGTERM):
-        try:
-            loop.add_signal_handler(sig, _shutdown)
-        except NotImplementedError:
-            # Windows
-            pass
+        loop.add_signal_handler(sig, _shutdown)
 
     try:
         await bot.start(settings.discord_token)

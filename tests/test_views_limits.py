@@ -11,7 +11,7 @@ _AT = "2026-12-04T00:42:00+09:00"
 
 
 def _log(count):
-    return [RemovalEntry(f"지역{i}", "123456789012345678", "가", _AT, "2026-12-04") for i in range(count)]
+    return [RemovalEntry(f"지역{i}", "123456789012345678", "가", _AT, "2026-12-04", "revoke") for i in range(count)]
 
 
 def test_log_keeps_latest_entries():

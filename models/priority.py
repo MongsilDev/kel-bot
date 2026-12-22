@@ -143,12 +143,10 @@ class PriorityStore:
             self.save()
         return removed
 
-    def expire_for(self, scrim_date: str) -> int:
-        """주어진 일자 우선권 모두 제거 (소멸). 반환: 제거 수."""
-        before = len(self.priorities)
+    def expire_for(self, scrim_date: str) -> None:
+        """주어진 일자의 우선권 모두 제거"""
         self.priorities = [p for p in self.priorities if p.valid_for_date != scrim_date]
         self.save()
-        return before - len(self.priorities)
 
     def purge_outdated(self, current_scrim_date: str) -> None:
         """current 이전 일자 우선권 제거 (안전 정리)."""
