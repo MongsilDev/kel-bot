@@ -29,6 +29,11 @@ from models.draw_orchestrator import TWO_COMPANY_TEAMS
 from models.draw_state import DrawStatus
 from models.priority_audit import RemovalEntry
 
+# 디스코드 Select의 항목 상한
+_MAX_OPTIONS = 25
+# 메시지 전체 글자 상한 4000자 안에 두기 위한 표시 개수
+_MAX_LOG_LINES = 15
+
 _WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
 
 logger = logging.getLogger("kel-bot.views")
@@ -143,9 +148,20 @@ def _format_rejected_lines(snapshot: DashboardSnapshot) -> str:
     )
 
 
+def _format_regions(regions) -> str:
+    """지역 이름 나열. 우선권은 누구나 추가할 수 있어 개수에 상한이 없음"""
+    names = sorted(regions)
+    text = escape_markdown(", ".join(names[:_MAX_OPTIONS]))
+    hidden = len(names) - _MAX_OPTIONS
+    return f"{text} 외 {hidden}곳" if hidden > 0 else text
+
+
 def _format_removal_log_lines(entries: List[RemovalEntry]) -> str:
     lines = []
-    for e in entries:
+    hidden = len(entries) - _MAX_LOG_LINES
+    if hidden > 0:
+        lines.append(f"-# 이전 변경 {hidden}건 생략")
+    for e in entries[-_MAX_LOG_LINES:]:
         when = format_kst_short(e.removed_at) or e.removed_at
         mark = "➕" if getattr(e, "action", "revoke") == "grant" else "➖"
         lines.append(f"`{when}` {mark} {escape_markdown(e.region)} <@{e.actor_id}>")
@@ -269,11 +285,11 @@ class DashboardView(LayoutView):
             header_lines.append(previous_cancel)
         header_lines.append(header_status)
         if not is_done and snapshot.super_regions:
-            super_text = escape_markdown(", ".join(sorted(snapshot.super_regions)))
+            super_text = _format_regions(snapshot.super_regions)
             header_lines.append(f"🌟 최우선: {super_text}")
         normal_priority = snapshot.priority_regions - snapshot.super_regions
         if not is_done and normal_priority:
-            priority_text = escape_markdown(", ".join(sorted(normal_priority)))
+            priority_text = _format_regions(normal_priority)
             header_lines.append(f"⭐ 우선권: {priority_text}")
 
         children = [
@@ -298,11 +314,11 @@ class DashboardView(LayoutView):
                 rejected = _format_rejected_lines(snapshot)
                 children.append(TextDisplay(content=f"### 탈락 팀\n{rejected}"))
             if snapshot.next_day_super_regions:
-                next_super_text = escape_markdown(", ".join(sorted(snapshot.next_day_super_regions)))
+                next_super_text = _format_regions(snapshot.next_day_super_regions)
                 children.append(TextDisplay(content=f"-# 내일 최우선: {next_super_text}"))
             next_normal = snapshot.next_day_priority_regions - snapshot.next_day_super_regions
             if next_normal:
-                next_priority_text = escape_markdown(", ".join(sorted(next_normal)))
+                next_priority_text = _format_regions(next_normal)
                 children.append(TextDisplay(content=f"-# 내일 우선권: {next_priority_text}"))
         else:
             teams = _format_pending_lines(snapshot)
@@ -458,7 +474,7 @@ class PriorityManageView(EphemeralPanel):
         self.add_button.callback = self._on_add
 
         labels = {r: f"{r} 최우선" if r in super_regions else r for r in removable_regions}
-        current = escape_markdown(", ".join(labels.values())) if removable_regions else "없음"
+        current = _format_regions(labels.values()) or "없음"
         children = [
             TextDisplay(content=f"## 우선권 {target_label}\n현재 {current}"),
             Separator(),
@@ -469,7 +485,7 @@ class PriorityManageView(EphemeralPanel):
                 placeholder="제거할 지역",
                 min_values=1,
                 max_values=1,
-                options=[discord.SelectOption(label=labels[r], value=r) for r in removable_regions],
+                options=[discord.SelectOption(label=labels[r], value=r) for r in removable_regions[:_MAX_OPTIONS]],
             )
             self.select.callback = self._on_remove
             children.append(ActionRow(self.select))

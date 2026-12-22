@@ -286,10 +286,10 @@ class DashboardController:
 
     def _target_label(self, target: str) -> str:
         """관리 패널 헤더용 대상 일자 라벨. 예: `7/12 오늘`."""
-        scrim_date = self.schedule.state.draw_state.scrim_date
         d = date_cls.fromisoformat(target)
-        when = "오늘" if target == scrim_date else "내일"
-        return f"{d.month}/{d.day} {when}"
+        # 초기화 뒤 자정까지는 접수 중인 스크림이 내일 일정
+        when = {0: " 오늘", 1: " 내일"}.get((d - now_kst().date()).days, "")
+        return f"{d.month}/{d.day}{when}"
 
     async def _open_add_modal(self, interaction: discord.Interaction, opened_target: str) -> None:
         async def on_submit_region(it: discord.Interaction, raw_region: str) -> None:

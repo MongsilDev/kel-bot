@@ -1,12 +1,14 @@
 import asyncio
-from datetime import date as date_cls, timedelta
+from datetime import date as date_cls, datetime, timedelta
 
 import pytest
 
+import commands.dashboard as dash
 from commands.dashboard import DashboardController
 from config.settings import Settings
 from models.draw_state import DrawStatus
 from models.schedule_manager import ScheduleManager
+from utils.time import KST
 
 
 def _next(d):
@@ -176,19 +178,20 @@ def test_confirm_add_duplicate_noop(tmp_path):
     assert it.response.sent is not None                             # 이미 있음 안내
 
 
-def test_target_label_today(tmp_path):
-    ctrl, mgr = _controller(tmp_path)
-    d = mgr.state.draw_state.scrim_date
-    dd = date_cls.fromisoformat(d)
-    assert ctrl._target_label(d) == f"{dd.month}/{dd.day} 오늘"
-
-
-def test_target_label_tomorrow(tmp_path):
-    ctrl, mgr = _controller(tmp_path)
-    d = mgr.state.draw_state.scrim_date
-    nxt = _next(d)
-    dd = date_cls.fromisoformat(nxt)
-    assert ctrl._target_label(nxt) == f"{dd.month}/{dd.day} 내일"
+@pytest.mark.parametrize(
+    "target,now,label",
+    [
+        ("2026-12-22", datetime(2026, 12, 22, 10), "12/22 오늘"),
+        ("2026-12-23", datetime(2026, 12, 22, 10), "12/23 내일"),
+        ("2026-12-23", datetime(2026, 12, 22, 22), "12/23 내일"),
+        ("2027-01-01", datetime(2026, 12, 31, 22), "1/1 내일"),
+        ("2027-01-01", datetime(2027, 1, 1, 0, 5), "1/1 오늘"),
+    ],
+)
+def test_target_label_follows_calendar(tmp_path, monkeypatch, target, now, label):
+    ctrl, _ = _controller(tmp_path)
+    monkeypatch.setattr(dash, "now_kst", lambda: now.replace(tzinfo=KST))
+    assert ctrl._target_label(target) == label
 
 
 def test_confirm_add_rejects_when_target_changed_by_draw(tmp_path):
