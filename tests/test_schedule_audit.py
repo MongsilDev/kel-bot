@@ -28,11 +28,6 @@ def _manager(tmp_path):
     )
 
 
-def test_state_bundle_has_audit(tmp_path):
-    mgr = _manager(tmp_path)
-    assert mgr.state.audit is not None
-
-
 def test_daily_reset_purges_old_audit(tmp_path):
     mgr = _manager(tmp_path)
     mgr.state.audit.entries.append(

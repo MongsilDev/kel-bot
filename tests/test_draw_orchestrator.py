@@ -1,4 +1,6 @@
 """추첨 분할 로직: 두 중대(16팀) + 일반 추첨(≤15) 검증."""
+import pytest
+
 from models.application import Application, ApplicationStatus, ApplicationStore
 from models.draw_state import DrawState
 from models.priority import PriorityStore
@@ -35,21 +37,14 @@ def _sizes(res):
     return a, b
 
 
-def test_15_teams_single_lottery(tmp_path):
-    res = _run(tmp_path, 15)
+@pytest.mark.parametrize("teams", [8, 13, 14, 15])
+def test_up_to_15_teams_single_lottery(tmp_path, teams):
+    res = _run(tmp_path, teams)
     assert res.groups is None
     assert len(res.selected) == 8
-    assert len(res.rejected) == 7
+    assert len(res.rejected) == teams - 8
     assert all(a.group is None for a in res.selected)
-    assert len(res.granted_priority_regions) == 7
-
-
-def test_14_teams_single_lottery(tmp_path):
-    res = _run(tmp_path, 14)
-    assert res.groups is None
-    assert len(res.selected) == 8
-    assert len(res.rejected) == 6
-    assert len(res.granted_priority_regions) == 6
+    assert len(res.granted_priority_regions) == teams - 8  # 탈락 팀에 D+1 우선권
 
 
 def test_16_teams_split_8_8(tmp_path):
@@ -67,21 +62,6 @@ def test_groups_assigned_on_each_member(tmp_path):
     ids_a = {a.team_id for a in res.groups["A"]}
     ids_b = {a.team_id for a in res.groups["B"]}
     assert ids_a.isdisjoint(ids_b)
-
-
-def test_13_teams_single_lottery(tmp_path):
-    res = _run(tmp_path, 13)
-    assert res.groups is None                  # 두 중대 아님
-    assert len(res.selected) == 8
-    assert len(res.rejected) == 5
-    assert len(res.granted_priority_regions) == 5  # 탈락 팀에 D+1 우선권
-
-
-def test_8_teams_single_no_reject(tmp_path):
-    res = _run(tmp_path, 8)
-    assert res.groups is None
-    assert len(res.selected) == 8
-    assert len(res.rejected) == 0
 
 
 def test_group_draw_order_is_consecutive_permutation(tmp_path):

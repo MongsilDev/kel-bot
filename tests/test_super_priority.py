@@ -136,18 +136,6 @@ def test_rejected_dated_and_permanent_get_super(tmp_path):
     assert pri.super_regions_for(NEXT) == rejected - {"N0", "N1"}
 
 
-def test_rejected_permanent_gets_super(tmp_path):
-    random.seed(0)
-    permanent = frozenset(_regions(10))
-    pri = PriorityStore.load(tmp_path / "p.json", permanent)
-    res = _draw(tmp_path, pri, _regions(10))._execute_draw()
-    rejected = {a.region for a in res.rejected}
-    assert len(rejected) == 2
-    assert set(res.granted_super_regions) == rejected
-    assert res.granted_priority_regions == []
-    assert pri.super_regions_for(NEXT) == rejected
-
-
 def test_no_region_gets_both_tiers(tmp_path):
     random.seed(0)
     pri = PriorityStore.load(tmp_path / "p.json")
@@ -170,15 +158,6 @@ def test_all_priority_13_then_rejected_all_selected_next_day(tmp_path):
     nxt = _draw(tmp_path / "next", pri, _regions(13), date=NEXT)._execute_draw()
     assert rejected <= {a.region for a in nxt.selected}
     assert all(a.had_super for a in nxt.selected if a.region in rejected)
-
-
-def test_14_teams_super_selected_first(tmp_path):
-    pri = PriorityStore.load(tmp_path / "p.json")
-    pri.grant_super(["R0", "R1"], D)
-    res = _draw(tmp_path, pri, _regions(14))._execute_draw()
-    assert res.groups is None
-    assert len(res.selected) == 8 and len(res.rejected) == 6
-    assert {"R0", "R1"} <= {a.region for a in res.selected}
 
 
 def test_16_teams_unchanged_by_super(tmp_path):

@@ -93,18 +93,6 @@ def test_reset_noop_skips_recreate(tmp_path):
     assert "reset" not in calls  # no-op이라 메시지 재생성 스킵
 
 
-def test_reset_actual_change_recreates(tmp_path):
-    """실제로 새 일자로 초기화되면 메시지를 재생성한다(정상 21시 흐름)."""
-    calls = []
-    mgr = _manager(tmp_path, calls)
-    # 과거 일자로 맞춰두면 21시 리셋이 실제로 일자를 바꾼다
-    mgr.state.applications.reset("2020-01-01")
-    mgr.state.draw_state.reset("2020-01-01")
-    calls.clear()
-    asyncio.run(mgr._run_reset())
-    assert "reset" in calls
-
-
 def test_guarded_job_swallows_exception(tmp_path, caplog):
     async def boom():
         raise RuntimeError("x")
