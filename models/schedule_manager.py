@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date as date_cls
 from datetime import time, timedelta
 from pathlib import Path
@@ -17,13 +17,16 @@ from models.draw_orchestrator import DrawOrchestrator, DrawResult
 from models.draw_state import DrawState, DrawStatus
 from models.priority import PriorityStore
 from models.priority_audit import PriorityAuditStore
-from utils.time import KST, current_scrim_date, kst_at, now_kst
+from utils.time import KST, current_scrim_date, kst_at, now_kst, scrim_date_for
 
 logger = logging.getLogger("kel-bot.schedule_manager")
 
 
 DrawCallback = Callable[[DrawResult], Awaitable[None]]
 SimpleCallback = Callable[[], Awaitable[None]]
+
+# tasks.loop가 예정 시각보다 조금 일찍 깨는 경우를 허용하는 폭
+_EARLY_WAKE = timedelta(minutes=1)
 
 
 @dataclass
@@ -203,20 +206,32 @@ class ScheduleManager:
 
     async def _run_reset(self) -> None:
         async with self._lock:
-            scrim_date = current_scrim_date(self.settings.reset_hour).isoformat()
-            changed = self._reset_to(scrim_date)
+            scrim_date = scrim_date_for(now_kst() + _EARLY_WAKE, self.settings.reset_hour).isoformat()
+            changed = (
+                scrim_date >= self._state.draw_state.scrim_date and self._reset_to(scrim_date)
+            )
             self._state.priorities.purge_outdated(scrim_date)
             self._state.audit.purge_outdated(scrim_date)
             if changed:
                 logger.info("[스케줄] 일일 리셋 실행: %s", scrim_date)
             else:
-                logger.info("[스케줄] 일일 리셋 스킵: 조기 초기화로 이미 %s", scrim_date)
+                logger.info(
+                    "[스케줄] 일일 리셋 스킵: 조기 초기화로 이미 %s", self._state.draw_state.scrim_date
+                )
         # 실제 초기화된 경우에만 대시보드 메시지 재생성 (조기초기화로 no-op이면 스킵)
         if changed:
             await self.on_reset()
 
+    def _is_early(self, hour: int, minute: int = 0) -> bool:
+        """현재 일자의 예정 시각 전이면 True. 밀린 작업이 초기화 뒤에 실행된 경우"""
+        scrim_date = date_cls.fromisoformat(self._state.draw_state.scrim_date)
+        return now_kst() + _EARLY_WAKE < kst_at(scrim_date, hour, minute)
+
     async def _run_draw(self) -> None:
         async with self._lock:
+            if self._is_early(self.settings.draw_hour, self.settings.draw_minute):
+                logger.warning("[스케줄] 1차 추첨 스킵 - 추첨 시각 전: %s", self._state.draw_state.scrim_date)
+                return
             draw_state = self._state.draw_state
             already = draw_state.status
             result = self.orchestrator().attempt_primary_draw()
@@ -239,6 +254,9 @@ class ScheduleManager:
 
     async def _run_deadline(self) -> None:
         async with self._lock:
+            if self._is_early(self.settings.deadline_hour):
+                logger.warning("[스케줄] 데드라인 스킵 - 마감 시각 전: %s", self._state.draw_state.scrim_date)
+                return
             status = self._state.draw_state.status
             processed = self._state.draw_state.deadline_processed
             cancelled = self.orchestrator().force_deadline_cancel()

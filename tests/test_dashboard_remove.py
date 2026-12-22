@@ -1,6 +1,8 @@
 import asyncio
 from datetime import date as date_cls, timedelta
 
+import pytest
+
 from commands.dashboard import DashboardController
 from config.settings import Settings
 from models.draw_state import DrawStatus
@@ -56,6 +58,14 @@ class _Interaction:
         self.response = _Resp()
 
 
+class _StubMessage:
+    def __init__(self):
+        self.refreshed = 0
+
+    async def refresh(self):
+        self.refreshed += 1
+
+
 def _controller(tmp_path):
     settings = _settings(tmp_path)
     mgr = ScheduleManager(
@@ -67,50 +77,40 @@ def _controller(tmp_path):
         on_reset=_noop,
     )
     ctrl = DashboardController(bot=object(), settings=settings, schedule=mgr)
-    ctrl._dashboard_message = None  # refresh no-op
+    ctrl.message = _StubMessage()
     return ctrl, mgr
 
 
-class _FakeMsg:
-    def __init__(self, mid):
-        self.id = mid
-        self.deleted = False
+class _ExpiredResp(_Resp):
+    async def send_message(self, **kwargs):
+        raise RuntimeError("expired")
 
-    async def delete(self):
-        self.deleted = True
+    edit_message = send_message
 
 
-class _FakeChannel:
-    def __init__(self):
-        self.sent = []
-
-    async def send(self, **kwargs):
-        m = _FakeMsg(2000 + len(self.sent))
-        self.sent.append(m)
-        return m
-
-
-def test_recreate_deletes_old_and_sends_new(tmp_path, monkeypatch):
-    import commands.dashboard as dash
-
+@pytest.mark.parametrize("action", ["apply", "cancel", "add", "remove"])
+def test_saved_change_is_shown_even_if_reply_fails(tmp_path, action):
     ctrl, mgr = _controller(tmp_path)
-    old = _FakeMsg(1111)
-    ctrl._dashboard_message = old
-    chan = _FakeChannel()
-    saved = {}
-
-    async def fake_fetch(bot, cid):
-        return chan
-
-    monkeypatch.setattr(dash, "fetch_text_channel", fake_fetch)
-    monkeypatch.setattr(dash, "save_message_id", lambda path, mid: saved.update(id=mid))
-
-    asyncio.run(ctrl.recreate())
-
-    assert old.deleted is True                       # 기존 메시지 삭제
-    assert len(chan.sent) == 1                        # 새 메시지 전송
-    assert ctrl._dashboard_message is chan.sent[0]    # 새 메시지로 바인딩
-    assert saved["id"] == chan.sent[0].id             # 새 id 저장
+    ctrl._is_application_window_open = lambda scrim_date: True
+    state = mgr.state
+    day = state.draw_state.scrim_date
+    state.draw_state.status = DrawStatus.HELD
+    for i in range(7):
+        state.applications.add(region=f"지역{i}", applicant_id=str(i), applicant_display=f"지역{i}) 가")
+    state.priorities.grant(["광주"], day, slot_cap=8)
+    it = _Interaction(9 if action == "apply" else 0, "서울) 홍길동")
+    it.response = _ExpiredResp()
+    call = {
+        "apply": lambda: ctrl.handle_apply(it),
+        "cancel": lambda: ctrl._confirm_cancel(it),
+        "add": lambda: ctrl._confirm_add_priority(it, "부산", day),
+        "remove": lambda: ctrl._confirm_remove_priority(it, "광주", day),
+    }[action]
+    with pytest.raises(RuntimeError):
+        asyncio.run(call())
+    assert ctrl.message.refreshed == 1
+    if action == "apply":
+        assert state.draw_state.status is DrawStatus.DONE
 
 
 def test_confirm_remove_revokes_and_logs(tmp_path):

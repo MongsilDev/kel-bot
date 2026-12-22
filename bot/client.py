@@ -26,7 +26,13 @@ class KelBot(commands.Bot):
         intents = discord.Intents.default()
         intents.message_content = False
         intents.members = True
-        super().__init__(command_prefix="!kel_unused_", intents=intents, help_command=None)
+        super().__init__(
+            command_prefix="!kel_unused_",
+            intents=intents,
+            help_command=None,
+            # 지역명과 닉네임은 누구나 정하는 값이라 필요한 전송에서만 멘션을 켬
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
         self.settings = settings
         self.schedule: Optional[ScheduleManager] = None
         self.dashboard: Optional[DashboardController] = None
@@ -69,16 +75,10 @@ class KelBot(commands.Bot):
     async def on_ready(self) -> None:
         logger.info("로그인 완료: %s (%s)", self.user, self.user.id if self.user else "?")
         if self.recruit is not None:
-            try:
-                await self.recruit.setup()
-            except Exception:
-                logger.exception("[모집] 초기 설정 실패")
+            await self.recruit.setup()
             return
         assert self.schedule is not None and self.dashboard is not None
-        try:
-            await self.dashboard.setup()
-        except Exception:
-            logger.exception("[대시보드] 초기 설정 실패 - 스케줄러는 계속 가동")
+        await self.dashboard.setup()
         try:
             await self.schedule.catch_up()
         except Exception:

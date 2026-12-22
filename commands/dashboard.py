@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import logging
 from datetime import date as date_cls, timedelta
-from pathlib import Path
 
 import discord
+from discord.ext import tasks
 
 from commands.ui.layout_helpers import error_view, info_view, success_view
 from commands.ui.views import (
@@ -19,14 +19,9 @@ from config.settings import Settings
 from models.application import ApplicationError
 from models.draw_state import DrawStatus
 from models.schedule_manager import ScheduleManager
-from services.discord_service import (
-    fetch_message_safe,
-    fetch_text_channel,
-    load_message_id,
-    save_message_id,
-)
+from services.discord_service import StickyMessage
 from utils.nickname import NicknameFormatError, parse as parse_nickname
-from utils.time import KST, kst_at, now_kst
+from utils.time import kst_at, now_kst
 
 logger = logging.getLogger("kel-bot.dashboard")
 
@@ -44,61 +39,43 @@ class DashboardController:
         self.bot = bot
         self.settings = settings
         self.schedule = schedule
-        self._dashboard_path: Path = settings.data_dir / "dashboard_message.json"
-        self._dashboard_message: discord.Message | None = None
+        self.message = StickyMessage(
+            bot,
+            settings.apply_channel_id,
+            settings.data_dir / "dashboard_message.json",
+            self._build_dashboard_view,
+            "대시보드",
+        )
 
     # 부팅 시 초기화 --------------------------------------------------------
     async def setup(self) -> None:
-        channel = await fetch_text_channel(self.bot, self.settings.apply_channel_id)
-        message_id = load_message_id(self._dashboard_path)
-        message: discord.Message | None = None
-        if message_id:
-            message = await fetch_message_safe(channel, message_id)
-        if message is None:
-            view = self._build_dashboard_view()
-            message = await channel.send(view=view)
-            save_message_id(self._dashboard_path, message.id)
-            logger.info("대시보드 메시지 신규 생성: %s", message.id)
-        else:
-            await self._edit_message(message)
-            logger.info("기존 대시보드 메시지 재바인딩: %s", message.id)
-        self._dashboard_message = message
+        if not self.retry_failed.is_running():
+            self.retry_failed.start()
+        await self.message.refresh()
 
     def register_persistent_view(self) -> None:
         # 부팅 시 setup이 실패해도 기존 메시지의 버튼이 응답하도록 선등록
-        self.bot.add_view(
-            self._build_dashboard_view(), message_id=load_message_id(self._dashboard_path)
-        )
+        self.bot.add_view(self._build_dashboard_view(), message_id=self.message.message_id)
+        self.bot.add_listener(self.on_raw_message_delete)
+        self.bot.add_listener(self.on_raw_bulk_message_delete)
+
+    async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent) -> None:
+        self.message.mark_deleted(payload.channel_id, {payload.message_id})
+
+    async def on_raw_bulk_message_delete(self, payload: discord.RawBulkMessageDeleteEvent) -> None:
+        self.message.mark_deleted(payload.channel_id, payload.message_ids)
 
     # 갱신 ----------------------------------------------------------------
     async def refresh(self) -> None:
-        if self._dashboard_message is None:
-            return
-        try:
-            await self._edit_message(self._dashboard_message)
-        except (discord.NotFound, discord.Forbidden):
-            logger.warning("대시보드 메시지 수정 실패, 재생성")
-            self._dashboard_message = None
-            await self.setup()
-
-    async def _edit_message(self, message: discord.Message) -> None:
-        view = self._build_dashboard_view()
-        await message.edit(view=view, content=None)
+        await self.message.refresh()
 
     async def recreate(self) -> None:
         """일일 또는 조기 초기화 때 기존 대시보드 메시지를 지우고 새로 보낸다."""
-        channel = await fetch_text_channel(self.bot, self.settings.apply_channel_id)
-        old = self._dashboard_message
-        if old is not None:
-            try:
-                await old.delete()
-            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
-                logger.warning("기존 대시보드 메시지 삭제 실패, 새로 전송")
-        view = self._build_dashboard_view()
-        message = await channel.send(view=view)
-        save_message_id(self._dashboard_path, message.id)
-        self._dashboard_message = message
-        logger.info("대시보드 메시지 재생성: %s", message.id)
+        await self.message.resend()
+
+    @tasks.loop(minutes=1)
+    async def retry_failed(self) -> None:
+        await self.message.retry()
 
     def _build_dashboard_view(self) -> DashboardView:
         snapshot = self._current_snapshot()
@@ -216,12 +193,15 @@ class DashboardController:
             body = f"`{parsed.region}` 지역으로 신청했습니다.\n우선권이 적용되었습니다."
         else:
             body = f"`{parsed.region}` 지역으로 신청했습니다."
-        await interaction.response.send_message(
-            view=success_view(body),
-            ephemeral=True,
-        )
-        await self.schedule.trigger_instant_draw_if_ready()
-        await self.refresh()
+        try:
+            await interaction.response.send_message(
+                view=success_view(body),
+                ephemeral=True,
+            )
+        finally:
+            # 응답이 실패해도 신청은 저장됐으므로 추첨과 갱신은 진행
+            await self.schedule.trigger_instant_draw_if_ready()
+            await self.refresh()
 
     async def handle_cancel(self, interaction: discord.Interaction) -> None:
         state = self.schedule.state
@@ -261,10 +241,12 @@ class DashboardController:
                 return
         display = getattr(interaction.user, "display_name", None) or interaction.user.name
         logger.info("[취소] %s, %s(%s)", app.region, display, interaction.user.id)
-        await interaction.response.edit_message(
-            view=success_view(f"`{app.region}` 신청을 취소했습니다."),
-        )
-        await self.refresh()
+        try:
+            await interaction.response.edit_message(
+                view=success_view(f"`{app.region}` 신청을 취소했습니다."),
+            )
+        finally:
+            await self.refresh()
 
     # 우선권 관리 ----------------------------------------------------------
     def _removable_priority(self) -> tuple[str, list[str]]:
@@ -358,11 +340,13 @@ class DashboardController:
             "[우선권 부여] %s, %s(%s), 대상 %s",
             region, display, interaction.user.id, opened_target,
         )
-        await interaction.response.send_message(
-            view=success_view(f"`{region}` 우선권을 추가했습니다."),
-            ephemeral=True,
-        )
-        await self.refresh()
+        try:
+            await interaction.response.send_message(
+                view=success_view(f"`{region}` 우선권을 추가했습니다."),
+                ephemeral=True,
+            )
+        finally:
+            await self.refresh()
 
     async def _confirm_remove_priority(
         self, interaction: discord.Interaction, region: str, opened_target: str
@@ -395,10 +379,12 @@ class DashboardController:
             "[우선권 제거] %s, %s(%s), 대상 %s",
             region, display, interaction.user.id, opened_target,
         )
-        await interaction.response.edit_message(
-            view=success_view(f"`{region}` {'최우선' if was_super else '우선권'}을 제거했습니다."),
-        )
-        await self.refresh()
+        try:
+            await interaction.response.edit_message(
+                view=success_view(f"`{region}` {'최우선' if was_super else '우선권'}을 제거했습니다."),
+            )
+        finally:
+            await self.refresh()
 
     # 추첨/데드라인 이벤트는 대시보드만 갱신
     async def announce_draw(self) -> None:
