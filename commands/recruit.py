@@ -9,7 +9,7 @@ from typing import Optional
 import discord
 from discord.ext import tasks
 
-from commands.ui.layout_helpers import error_view, info_view, report_error, success_view
+from commands.ui.layout_helpers import error_view, info_view, success_view
 from commands.ui.recruit_views import (
     CloseConfirmView,
     RecruitButton,
@@ -19,7 +19,7 @@ from commands.ui.recruit_views import (
     build_recruit_view,
     build_start_notice,
 )
-from commands.ui.views import CancelConfirmView, check_cooldown
+from commands.ui.views import CancelConfirmView, run_button
 from config.settings import Settings
 from models.application import ApplicationError
 from models.recruit import TEAM_SLOTS, Recruit, RecruitStatus, RecruitStore, make_start
@@ -123,38 +123,35 @@ class RecruitController:
     ) -> None:
         if interaction.channel_id != self.settings.apply_channel_id:
             return
-        try:
-            if not check_cooldown(interaction.user.id):
-                await interaction.response.send_message(
-                    view=info_view("잠시 후 다시 시도해주세요."), ephemeral=True
-                )
+        await run_button(interaction, action, lambda it: self._run_action(it, action, recruit_id))
+
+    async def _run_action(
+        self, interaction: discord.Interaction, action: str, recruit_id: Optional[str]
+    ) -> None:
+        if action == "create":
+            own = next(
+                (r for r in self.store.open_recruits() if r.creator_id == str(interaction.user.id)),
+                None,
+            )
+            if own is not None:
+                await interaction.response.send_message(view=build_own_recruit_view(own), ephemeral=True)
                 return
-            if action == "create":
-                own = next(
-                    (r for r in self.store.open_recruits() if r.creator_id == str(interaction.user.id)),
-                    None,
-                )
-                if own is not None:
-                    await interaction.response.send_message(view=build_own_recruit_view(own), ephemeral=True)
-                    return
-                await interaction.response.send_modal(RecruitCreateModal(self._on_create, now_kst()))
-                return
-            recruit = self.store.get(recruit_id or "")
-            if recruit is None:
-                await interaction.response.send_message(
-                    view=info_view("끝난 모집입니다."), ephemeral=True
-                )
-                return
-            if action == "apply":
-                await self._apply(interaction, recruit)
-            elif action == "cancel":
-                await self._cancel(interaction, recruit)
-            elif action == "unapply":
-                await self._cancel_application(interaction, recruit)
-            elif action == "close":
-                await self._close(interaction, recruit)
-        except Exception as exc:  # noqa: BLE001
-            await report_error(interaction, action, exc)
+            await interaction.response.send_modal(RecruitCreateModal(self._on_create, now_kst()))
+            return
+        recruit = self.store.get(recruit_id or "")
+        if recruit is None:
+            await interaction.response.send_message(
+                view=info_view("끝난 모집입니다."), ephemeral=True
+            )
+            return
+        if action == "apply":
+            await self._apply(interaction, recruit)
+        elif action == "cancel":
+            await self._cancel(interaction, recruit)
+        elif action == "unapply":
+            await self._cancel_application(interaction, recruit)
+        elif action == "close":
+            await self._close(interaction, recruit)
 
     async def _on_create(
         self, interaction: discord.Interaction, day: str, hour: int, minute: int

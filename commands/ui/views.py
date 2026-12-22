@@ -1,7 +1,6 @@
 """대시보드/취소 확인/우선권 관리 LayoutView."""
 from __future__ import annotations
 
-import logging
 import time
 from dataclasses import dataclass, field
 from datetime import date as date_cls
@@ -36,8 +35,6 @@ _MAX_LOG_LINES = 15
 
 _WEEKDAYS = ["월", "화", "수", "목", "금", "토", "일"]
 
-logger = logging.getLogger("kel-bot.views")
-
 ApplyHandler = Callable[[discord.Interaction], Awaitable[None]]
 CancelHandler = Callable[[discord.Interaction], Awaitable[None]]
 ManagePriorityHandler = Callable[[discord.Interaction], Awaitable[None]]
@@ -62,6 +59,24 @@ def check_cooldown(user_id: int) -> bool:
         for uid in expired:
             _button_cooldowns.pop(uid, None)
     return True
+
+
+async def run_button(
+    interaction: discord.Interaction,
+    name: str,
+    handler: Callable[[discord.Interaction], Awaitable[None]],
+) -> None:
+    """채널에 있는 버튼의 공통 처리: 쿨다운 확인, 실행, 오류 안내."""
+    try:
+        if not check_cooldown(interaction.user.id):
+            await interaction.response.send_message(
+                view=info_view("잠시 후 다시 시도해주세요."),
+                ephemeral=True,
+            )
+            return
+        await handler(interaction)
+    except Exception as exc:  # noqa: BLE001
+        await report_error(interaction, name, exc)
 
 
 # 대시보드 ----------------------------------------------------------------
@@ -107,29 +122,17 @@ def _had_marker(app: Application) -> str:
     return "⭐ " if app.had_priority else "　 "
 
 
-def _format_selected_lines(snapshot: DashboardSnapshot) -> str:
-    apps = [a for a in snapshot.applications if a.status is ApplicationStatus.SELECTED]
-    if not apps:
-        return "_없음_"
-    lines = []
-    for idx, app in enumerate(apps, start=1):
-        marker = _had_marker(app)
-        lines.append(f"`{idx:>2}.` {marker}{escape_markdown(app.applicant_display)}")
-    return "\n".join(lines)
-
-
-def _format_group_lines(snapshot: DashboardSnapshot, group_label: str) -> str:
+def _format_selected_lines(snapshot: DashboardSnapshot, group: Optional[str] = None) -> str:
     apps = [
         a for a in snapshot.applications
-        if a.status is ApplicationStatus.SELECTED and a.group == group_label
+        if a.status is ApplicationStatus.SELECTED and group in (None, a.group)
     ]
     if not apps:
         return "_없음_"
-    lines = []
-    for idx, app in enumerate(apps, start=1):
-        marker = _had_marker(app)
-        lines.append(f"`{idx:>2}.` {marker}{escape_markdown(app.applicant_display)}")
-    return "\n".join(lines)
+    return "\n".join(
+        f"`{idx:>2}.` {_had_marker(app)}{escape_markdown(app.applicant_display)}"
+        for idx, app in enumerate(apps, start=1)
+    )
 
 
 def _has_groups(snapshot: DashboardSnapshot) -> bool:
@@ -300,10 +303,10 @@ class DashboardView(LayoutView):
         if is_done:
             if _has_groups(snapshot):
                 children.append(
-                    TextDisplay(content=f"### 1중대\n{_format_group_lines(snapshot, 'A')}")
+                    TextDisplay(content=f"### 1중대\n{_format_selected_lines(snapshot, 'A')}")
                 )
                 children.append(
-                    TextDisplay(content=f"### 2중대\n{_format_group_lines(snapshot, 'B')}")
+                    TextDisplay(content=f"### 2중대\n{_format_selected_lines(snapshot, 'B')}")
                 )
             else:
                 selected = _format_selected_lines(snapshot)
@@ -352,32 +355,15 @@ class DashboardView(LayoutView):
         return self.channel_id is None or interaction.channel_id == self.channel_id
 
     async def _on_apply(self, interaction: discord.Interaction) -> None:
-        await self._run_button(interaction, self.apply_handler, "apply_handler")
+        await run_button(interaction, "apply_handler", self.apply_handler)
 
     async def _on_cancel(self, interaction: discord.Interaction) -> None:
-        await self._run_button(interaction, self.cancel_handler, "cancel_handler")
+        await run_button(interaction, "cancel_handler", self.cancel_handler)
 
     async def _on_priority(self, interaction: discord.Interaction) -> None:
-        await self._run_button(
-            interaction, self.manage_priority_handler, "manage_priority_handler"
+        await run_button(
+            interaction, "manage_priority_handler", self.manage_priority_handler
         )
-
-    async def _run_button(
-        self,
-        interaction: discord.Interaction,
-        handler: Callable[[discord.Interaction], Awaitable[None]],
-        name: str,
-    ) -> None:
-        try:
-            if not check_cooldown(interaction.user.id):
-                await interaction.response.send_message(
-                    view=info_view("잠시 후 다시 시도해주세요."),
-                    ephemeral=True,
-                )
-                return
-            await handler(interaction)
-        except Exception as exc:  # noqa: BLE001
-            await report_error(interaction, name, exc)
 
 
 class EphemeralPanel(LayoutView):

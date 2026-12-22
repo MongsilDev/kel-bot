@@ -45,11 +45,6 @@ class DrawOrchestrator:
     def total_active(self) -> int:
         return self.applications.count_active()
 
-    def can_draw_now(self) -> bool:
-        if self.draw_state.is_drawn():
-            return False
-        return self.total_active() >= self.team_slots
-
     def attempt_primary_draw(self) -> DrawResult | None:
         """00:30 1차 추첨: 8팀 이상이면 추첨, 미달이면 HELD."""
         if self.draw_state.is_drawn():

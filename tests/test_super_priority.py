@@ -35,6 +35,10 @@ def _draw(tmp_path, pri, regions, date=D):
     return DrawOrchestrator(apps, pri, ds, team_slots=8)
 
 
+def _listed(store, date):
+    return [p for p in store.priorities if p.valid_for_date == date]
+
+
 def _regions(n):
     return [f"R{i}" for i in range(n)]
 
@@ -77,9 +81,9 @@ def test_grant_super_upgrades_normal_and_skips_duplicate(tmp_path):
     store.grant(["광주"], D, slot_cap=8)
     granted = store.grant_super(["광주", "부산"], D)
     assert [p.region for p in granted] == ["광주", "부산"]
-    assert len(store.list_for(D)) == 2
+    assert len(_listed(store, D)) == 2
     assert store.grant_super(["광주"], D) == []
-    assert len(store.list_for(D)) == 2
+    assert len(_listed(store, D)) == 2
     assert PriorityStore.load(tmp_path / "p.json").super_regions_for(D) == {"광주", "부산"}
 
 
@@ -150,8 +154,8 @@ def test_no_region_gets_both_tiers(tmp_path):
     pri.grant(_regions(6), D, slot_cap=8)
     res = _draw(tmp_path, pri, _regions(13))._execute_draw()
     assert set(res.granted_super_regions).isdisjoint(res.granted_priority_regions)
-    for region in {p.region for p in pri.list_for(NEXT)}:
-        assert len([p for p in pri.list_for(NEXT) if p.region == region]) == 1
+    for region in {p.region for p in _listed(pri, NEXT)}:
+        assert len([p for p in _listed(pri, NEXT) if p.region == region]) == 1
 
 
 def test_all_priority_13_then_rejected_all_selected_next_day(tmp_path):

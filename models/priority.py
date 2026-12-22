@@ -67,9 +67,6 @@ class PriorityStore:
     def has(self, region: str, scrim_date: str) -> bool:
         return region in self.regions_for(scrim_date)
 
-    def list_for(self, scrim_date: str) -> list[Priority]:
-        return [p for p in self.priorities if p.valid_for_date == scrim_date]
-
     # 변경 ---------------------------------------------------------------
     def grant(self, regions: list[str], valid_for_date: str, slot_cap: int) -> list[Priority]:
         """탈락 지역에 우선권 발급. 상시 우선권 지역은 건너뛰고, 정원(slot_cap) 초과 시 앞쪽만 발급."""
