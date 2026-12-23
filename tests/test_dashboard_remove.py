@@ -145,15 +145,25 @@ def test_removed_super_is_recorded_even_if_audit_save_fails(tmp_path, monkeypatc
     assert "[우선권 제거] 광주, 최우선에서 없음으로, 대구) 홍길동(7)" in caplog.text
 
 
-@pytest.mark.parametrize("roles", [[], ["부산", "운영진"]])
-def test_apply_needs_role_of_nickname_region(tmp_path, roles):
+def test_removing_super_from_permanent_region_logs_remaining_priority(tmp_path, caplog):
+    ctrl, mgr = _controller(tmp_path)
+    d = mgr.state.draw_state.scrim_date
+    mgr.state.priorities.permanent = frozenset({"광주"})
+    mgr.state.priorities.grant_super(["광주"], d)
+    with caplog.at_level("INFO"):
+        asyncio.run(ctrl._confirm_remove_priority(_Interaction(7, "대구) 홍길동"), "광주", d))
+    assert "광주, 최우선에서 우선권으로," in caplog.text
+
+
+@pytest.mark.parametrize("region, roles", [("광주", ["@everyone"]), ("광주", ["부산", "운영진"]), ("@everyone", ["@everyone"])])
+def test_apply_needs_role_of_nickname_region(tmp_path, region, roles):
     ctrl, mgr = _controller(tmp_path)
     ctrl._is_application_window_open = lambda scrim_date: True
-    it = _Interaction(1, "광주) 홍길동")
+    it = _Interaction(1, f"{region}) 홍길동")
     it.user.roles = [SimpleNamespace(name=r) for r in roles]
     asyncio.run(ctrl.handle_apply(it))
     assert mgr.state.applications.active() == []
-    assert "`광주` 역할이 없어" in str(it.response.sent["view"].to_components())
+    assert f"`{region}` 역할이 없어" in str(it.response.sent["view"].to_components())
 
 
 def test_handle_manage_shows_panel(tmp_path):

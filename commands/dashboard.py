@@ -366,9 +366,12 @@ class DashboardController:
                 return
             else:
                 display = getattr(interaction.user, "display_name", None) or interaction.user.name
+                before = "최우선" if was_super else "우선권"
+                # 상시 우선권 지역은 최우선을 제거해도 우선권이 남음
+                after = "우선권" if state.priorities.has(region, opened_target) else "없음"
                 logger.info(
-                    "[우선권 제거] %s, %s에서 없음으로, %s(%s), 대상 %s",
-                    region, "최우선" if was_super else "우선권", display, interaction.user.id, opened_target,
+                    "[우선권 제거] %s, %s에서 %s으로, %s(%s), 대상 %s",
+                    region, before, after, display, interaction.user.id, opened_target,
                 )
                 state.audit.record(
                     region=region,

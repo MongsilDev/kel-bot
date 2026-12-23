@@ -23,7 +23,9 @@ def parse_region(display_name: str) -> str:
 def applicant_region(member) -> str:
     """신청자의 지역. 닉네임은 누구나 바꿀 수 있어 같은 이름의 서버 역할까지 확인."""
     region = parse_region(member.display_name)
-    if region not in {role.name for role in getattr(member, "roles", ())}:
+    # discord.py는 모든 멤버의 roles에 @everyone을 넣음
+    roles = {role.name for role in getattr(member, "roles", ())} - {"@everyone"}
+    if region not in roles:
         raise RegionError(
             f"`{region}` 역할이 없어 신청할 수 없습니다.\n"
             "닉네임의 지역이 맞으면 서버 관리자에게 역할을 요청해주세요.\n"
