@@ -3,7 +3,9 @@ import asyncio
 import json
 import random
 
-from commands.ui.views import DashboardSnapshot, DashboardView, PriorityManageView, _format_count, _format_pending_lines
+from commands.ui.views import (
+    DashboardSnapshot, DashboardView, PriorityManageView, _format_count, _format_pending_lines, _format_times,
+)
 from models.application import Application, ApplicationStatus, ApplicationStore
 from models.draw_orchestrator import DrawOrchestrator
 from models.draw_state import DrawState, DrawStatus
@@ -336,6 +338,11 @@ def test_snapshot_fills_super_sets(tmp_path):
     import re
     for value in (snap.reset_at, snap.draw_at, snap.deadline_at):
         assert re.fullmatch(r"<t:\d+:t>", value)
+
+
+def test_held_draw_shows_only_the_deadline():
+    assert _format_times(_snapshot([], (), ())) == "-# 00:30 추첨, 17:00 마감"
+    assert _format_times(_snapshot([], (), (), status=DrawStatus.HELD)) == "-# 17:00 마감"
 
 
 def test_count_shows_two_companies_only_at_16():

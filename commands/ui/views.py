@@ -198,6 +198,8 @@ def _format_count(snapshot: DashboardSnapshot) -> str:
 
 
 def _format_times(snapshot: DashboardSnapshot) -> str:
+    if snapshot.draw_status is DrawStatus.HELD and snapshot.application_open:
+        return f"-# {snapshot.deadline_at} 마감"
     if snapshot.application_open:
         return f"-# {snapshot.draw_at} 추첨, {snapshot.deadline_at} 마감"
     return f"-# {snapshot.reset_at} 다음 신청 시작"
