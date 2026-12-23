@@ -171,12 +171,13 @@ class DrawOrchestrator:
         self.draw_state.save()
 
         logger.info(
-            "추첨 완료 scrim_date=%s selected=%d rejected=%d 우선권발급=%d 최우선발급=%d groups=%s",
+            "추첨 완료 scrim_date=%s selected=%d rejected=%d 우선권사용=[%s] 우선권발급=[%s] 최우선발급=[%s] groups=%s",
             scrim_date,
             len(selected),
             len(rejected),
-            len(granted_regions),
-            len(granted_super_regions),
+            ", ".join(sorted(applied_priority_regions)),
+            ", ".join(granted_regions),
+            ", ".join(granted_super_regions),
             "2" if groups else "1",
         )
 

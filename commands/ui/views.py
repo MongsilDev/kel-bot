@@ -167,7 +167,8 @@ def _format_removal_log_lines(entries: List[RemovalEntry]) -> str:
     for e in entries[-_MAX_LOG_LINES:]:
         when = format_kst_short(e.removed_at) or e.removed_at
         mark = "➕" if e.action == "grant" else "➖"
-        lines.append(f"`{when}` {mark} {escape_markdown(e.region)} <@{e.actor_id}>")
+        tier = " 최우선" if e.tier == "super" else ""
+        lines.append(f"`{when}` {mark} {escape_markdown(e.region)}{tier} <@{e.actor_id}>")
     return "\n".join(lines)
 
 

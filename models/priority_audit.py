@@ -16,6 +16,7 @@ class RemovalEntry:
     removed_at: str  # ISO8601, 이벤트 발생 시각
     scrim_date: str
     action: str  # "grant"(부여) | "revoke"(제거)
+    tier: str = "normal"  # 부여하거나 제거한 등급, "normal" | "super"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -29,6 +30,7 @@ class RemovalEntry:
             removed_at=data["removed_at"],
             scrim_date=data["scrim_date"],
             action=data["action"],
+            tier=data.get("tier", "normal"),
         )
 
 
@@ -56,6 +58,7 @@ class PriorityAuditStore:
         actor_name: str,
         scrim_date: str,
         action: str,
+        tier: str = "normal",
     ) -> RemovalEntry:
         entry = RemovalEntry(
             region=region,
@@ -64,6 +67,7 @@ class PriorityAuditStore:
             removed_at=iso_now(),
             scrim_date=scrim_date,
             action=action,
+            tier=tier,
         )
         self.entries.append(entry)
         self.save()

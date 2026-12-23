@@ -205,3 +205,32 @@ def test_creator_cancel_shows_own_view(tmp_path):
     assert press("1") == [f"kelr:unapply:{r.recruit_id}", f"kelr:close:{r.recruit_id}"]
     assert press("2") == []
     assert "등록된 신청이 없습니다." in _text(sent[-1])
+
+
+def test_apply_needs_role_of_nickname_region(tmp_path, monkeypatch):
+    from commands.recruit import RecruitController
+
+    monkeypatch.setattr("commands.recruit.now_kst", lambda: NOW)
+    ctrl = RecruitController(SimpleNamespace(), SimpleNamespace(data_dir=tmp_path, apply_channel_id=10))
+    r = _create(ctrl.store, "1")
+    sent = []
+
+    async def send_message(*, view, ephemeral):
+        sent.append(view)
+
+    async def refresh_post(recruit):
+        pass
+
+    ctrl._refresh_post = refresh_post
+
+    def press(*roles):
+        user = SimpleNamespace(
+            id=5, name="가", display_name="광주) 가", roles=[SimpleNamespace(name=n) for n in roles]
+        )
+        asyncio.run(ctrl._apply(SimpleNamespace(user=user, response=SimpleNamespace(send_message=send_message)), r))
+        return _text(sent[-1])
+
+    assert "`광주` 역할이 없어" in press("부산")
+    assert r.by_user("5") is None
+    press("부산", "광주")
+    assert r.by_user("5") is not None

@@ -24,7 +24,7 @@ from config.settings import Settings
 from models.application import ApplicationError
 from models.recruit import TEAM_SLOTS, Recruit, RecruitStatus, RecruitStore, make_start
 from services.discord_service import FailureStreak, StickyMessage, fetch_text_channel
-from utils.nickname import NicknameFormatError, parse_region
+from utils.nickname import RegionError, applicant_region
 from utils.time import now_kst
 
 logger = logging.getLogger("kel-bot.recruit")
@@ -200,8 +200,8 @@ class RecruitController:
         member = interaction.user
         display_name = getattr(member, "display_name", None) or member.name
         try:
-            region = parse_region(display_name)
-        except NicknameFormatError as exc:
+            region = applicant_region(member)
+        except RegionError as exc:
             await interaction.response.send_message(view=error_view(str(exc)), ephemeral=True)
             return
         async with self.lock:

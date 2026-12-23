@@ -59,7 +59,7 @@ def test_record_grant_action_persists(tmp_path):
     path = tmp_path / "a.json"
     store = PriorityAuditStore.load(path)
     store.record(
-        region="광주", actor_id="1", actor_name="운영자", scrim_date=DATE, action="grant"
+        region="광주", actor_id="1", actor_name="운영자", scrim_date=DATE, action="grant", tier="super"
     )
-    reloaded = PriorityAuditStore.load(path)
-    assert reloaded.entries_for(DATE)[0].action == "grant"
+    entry = PriorityAuditStore.load(path).entries_for(DATE)[0]
+    assert (entry.action, entry.tier) == ("grant", "super")

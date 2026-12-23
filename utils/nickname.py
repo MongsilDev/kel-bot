@@ -1,12 +1,12 @@
-"""닉네임 `지역) 닉네임` 형식 파싱과 검증."""
+"""닉네임 `지역) 닉네임` 형식 파싱과 지역 역할 검증."""
 import re
 
 _FORMAT_MESSAGE = "서버 닉네임을 `지역) 닉네임` 형식으로 설정해주세요."
 _PATTERN = re.compile(r"^\s*([^)\s][^)]*?)\s*\)\s*\S")
 
 
-class NicknameFormatError(ValueError):
-    """`지역) 닉네임` 형식 위반."""
+class RegionError(ValueError):
+    """닉네임 형식 위반이나 지역 역할 없음."""
 
 
 def parse_region(display_name: str) -> str:
@@ -16,5 +16,17 @@ def parse_region(display_name: str) -> str:
     """
     m = _PATTERN.match(display_name)
     if not m:
-        raise NicknameFormatError(_FORMAT_MESSAGE)
+        raise RegionError(_FORMAT_MESSAGE)
     return m.group(1)
+
+
+def applicant_region(member) -> str:
+    """신청자의 지역. 닉네임은 누구나 바꿀 수 있어 같은 이름의 서버 역할까지 확인."""
+    region = parse_region(member.display_name)
+    if region not in {role.name for role in getattr(member, "roles", ())}:
+        raise RegionError(
+            f"`{region}` 역할이 없어 신청할 수 없습니다.\n"
+            "닉네임의 지역이 맞으면 서버 관리자에게 역할을 요청해주세요.\n"
+            "틀리면 닉네임을 고친 뒤 다시 신청해주세요."
+        )
+    return region

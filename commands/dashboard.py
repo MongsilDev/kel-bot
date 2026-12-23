@@ -20,7 +20,7 @@ from models.application import ApplicationError
 from models.draw_state import DrawStatus
 from models.schedule_manager import ScheduleManager
 from services.discord_service import StickyMessage
-from utils.nickname import NicknameFormatError, parse_region
+from utils.nickname import RegionError, applicant_region
 from utils.time import kst_at, now_kst
 
 logger = logging.getLogger("kel-bot.dashboard")
@@ -145,8 +145,8 @@ class DashboardController:
         member = interaction.user
         display_name = getattr(member, "display_name", None) or member.name
         try:
-            region = parse_region(display_name)
-        except NicknameFormatError as exc:
+            region = applicant_region(member)
+        except RegionError as exc:
             await interaction.response.send_message(
                 view=error_view(str(exc)),
                 ephemeral=True,
@@ -326,6 +326,11 @@ class DashboardController:
                 return
             else:
                 display = getattr(interaction.user, "display_name", None) or interaction.user.name
+                # 기록 파일 저장이 실패해도 로그에는 남도록 먼저 씀
+                logger.info(
+                    "[우선권 부여] %s, 없음에서 우선권으로, %s(%s), 대상 %s",
+                    region, display, interaction.user.id, opened_target,
+                )
                 state.audit.record(
                     region=region,
                     actor_id=str(interaction.user.id),
@@ -336,10 +341,6 @@ class DashboardController:
         if stale:
             await self.refresh()
             return
-        logger.info(
-            "[우선권 부여] %s, %s(%s), 대상 %s",
-            region, display, interaction.user.id, opened_target,
-        )
         try:
             await interaction.response.send_message(
                 view=success_view(f"`{region}` 우선권을 추가했습니다."),
@@ -365,20 +366,21 @@ class DashboardController:
                 return
             else:
                 display = getattr(interaction.user, "display_name", None) or interaction.user.name
+                logger.info(
+                    "[우선권 제거] %s, %s에서 없음으로, %s(%s), 대상 %s",
+                    region, "최우선" if was_super else "우선권", display, interaction.user.id, opened_target,
+                )
                 state.audit.record(
                     region=region,
                     actor_id=str(interaction.user.id),
                     actor_name=display,
                     scrim_date=opened_target,
                     action="revoke",
+                    tier="super" if was_super else "normal",
                 )
         if stale:
             await self.refresh()
             return
-        logger.info(
-            "[우선권 제거] %s, %s(%s), 대상 %s",
-            region, display, interaction.user.id, opened_target,
-        )
         try:
             await interaction.response.edit_message(
                 view=success_view(f"`{region}` {'최우선' if was_super else '우선권'}을 제거했습니다."),

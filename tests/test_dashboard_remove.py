@@ -1,5 +1,6 @@
 import asyncio
 from datetime import date as date_cls, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -7,6 +8,7 @@ import commands.dashboard as dash
 from commands.dashboard import DashboardController
 from config.settings import Settings
 from models.draw_state import DrawStatus
+from models.priority_audit import PriorityAuditStore
 from models.schedule_manager import ScheduleManager
 from utils.time import KST
 
@@ -52,6 +54,7 @@ class _User:
         self.id = uid
         self.display_name = display
         self.name = display
+        self.roles = [SimpleNamespace(name=display.split(")")[0])]
 
 
 class _Interaction:
@@ -124,6 +127,33 @@ def test_confirm_remove_revokes_and_logs(tmp_path):
     assert len(entries) == 1
     assert entries[0].region == "광주"
     assert entries[0].actor_id == "1"
+    assert entries[0].tier == "normal"
+
+
+def test_removed_super_is_recorded_even_if_audit_save_fails(tmp_path, monkeypatch, caplog):
+    ctrl, mgr = _controller(tmp_path)
+    d = mgr.state.draw_state.scrim_date
+    mgr.state.priorities.grant_super(["광주"], d)
+
+    def fail(self):
+        raise OSError
+
+    monkeypatch.setattr(PriorityAuditStore, "save", fail)
+    with caplog.at_level("INFO"), pytest.raises(OSError):
+        asyncio.run(ctrl._confirm_remove_priority(_Interaction(7, "대구) 홍길동"), "광주", d))
+    assert mgr.state.audit.entries_for(d)[0].tier == "super"
+    assert "[우선권 제거] 광주, 최우선에서 없음으로, 대구) 홍길동(7)" in caplog.text
+
+
+@pytest.mark.parametrize("roles", [[], ["부산", "운영진"]])
+def test_apply_needs_role_of_nickname_region(tmp_path, roles):
+    ctrl, mgr = _controller(tmp_path)
+    ctrl._is_application_window_open = lambda scrim_date: True
+    it = _Interaction(1, "광주) 홍길동")
+    it.user.roles = [SimpleNamespace(name=r) for r in roles]
+    asyncio.run(ctrl.handle_apply(it))
+    assert mgr.state.applications.active() == []
+    assert "`광주` 역할이 없어" in str(it.response.sent["view"].to_components())
 
 
 def test_handle_manage_shows_panel(tmp_path):
