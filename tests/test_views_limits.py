@@ -16,7 +16,7 @@ def _log(count):
 
 def test_log_keeps_latest_entries():
     lines = _format_removal_log_lines(_log(20)).splitlines()
-    assert lines[0] == "-# 이전 변경 5건 생략"
+    assert lines[0] == "-# 이전 변경 5건"
     assert len(lines) == 16 and "지역19" in lines[-1]
     assert len(_format_removal_log_lines(_log(15)).splitlines()) == 15
 

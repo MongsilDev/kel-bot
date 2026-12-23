@@ -102,8 +102,6 @@ class DashboardSnapshot:
 
 def _format_pending_lines(snapshot: DashboardSnapshot) -> str:
     apps = [a for a in snapshot.applications if a.status is ApplicationStatus.PENDING]
-    if not apps:
-        return "_아직 신청한 팀이 없습니다._"
     lines = []
     for idx, app in enumerate(apps, start=1):
         if app.region in snapshot.super_regions:
@@ -163,12 +161,12 @@ def _format_removal_log_lines(entries: List[RemovalEntry]) -> str:
     lines = []
     hidden = len(entries) - _MAX_LOG_LINES
     if hidden > 0:
-        lines.append(f"-# 이전 변경 {hidden}건 생략")
+        lines.append(f"-# 이전 변경 {hidden}건")
     for e in entries[-_MAX_LOG_LINES:]:
         when = format_kst_short(e.removed_at) or e.removed_at
         mark = "➕" if e.action == "grant" else "➖"
         tier = " 최우선" if e.tier == "super" else ""
-        lines.append(f"`{when}` {mark} {escape_markdown(e.region)}{tier} <@{e.actor_id}>")
+        lines.append(f"-# `{when}` {mark} {escape_markdown(e.region)}{tier} <@{e.actor_id}>")
     return "\n".join(lines)
 
 
@@ -182,7 +180,7 @@ def _draw_status_label(snapshot: DashboardSnapshot) -> str:
             return "오늘 신청 없이 마감"
         return f"{snapshot.team_slots}팀 미달로 취소"
     if snapshot.draw_status is DrawStatus.HELD:
-        return "⏸️ 추첨 보류 중"
+        return "추첨 보류 중"
     if not snapshot.application_open:
         return "신청 마감"
     return "신청 접수 중"
@@ -197,6 +195,20 @@ def _format_count(snapshot: DashboardSnapshot) -> str:
     if total > snapshot.team_slots:
         return f"`{total}`팀 신청, 추첨으로 `{snapshot.team_slots}`팀"
     return f"`{total} / {snapshot.team_slots}`팀"
+
+
+def _format_times(snapshot: DashboardSnapshot) -> str:
+    if snapshot.application_open:
+        return f"-# {snapshot.draw_at} 추첨, {snapshot.deadline_at} 마감"
+    return f"-# {snapshot.reset_at} 다음 신청 시작"
+
+
+def _status_color(snapshot: DashboardSnapshot) -> Color:
+    if snapshot.draw_status is DrawStatus.DONE:
+        return Color.blurple()
+    if snapshot.draw_status is DrawStatus.HELD:
+        return Color.orange()
+    return Color.green() if snapshot.application_open else Color.dark_grey()
 
 
 def _format_previous_cancel(snapshot: DashboardSnapshot) -> Optional[str]:
@@ -296,10 +308,9 @@ class DashboardView(LayoutView):
             priority_text = _format_regions(normal_priority)
             header_lines.append(f"⭐ 우선권: {priority_text}")
 
-        children = [
-            TextDisplay(content="\n".join(header_lines)),
-            Separator(),
-        ]
+        children = [TextDisplay(content="\n".join(header_lines))]
+        if snapshot.applications:
+            children.append(Separator())
 
         if is_done:
             if _has_groups(snapshot):
@@ -317,39 +328,31 @@ class DashboardView(LayoutView):
             if any(a.status is ApplicationStatus.REJECTED for a in snapshot.applications):
                 rejected = _format_rejected_lines(snapshot)
                 children.append(TextDisplay(content=f"### 탈락 팀\n{rejected}"))
+            next_day = []
             if snapshot.next_day_super_regions:
-                next_super_text = _format_regions(snapshot.next_day_super_regions)
-                children.append(TextDisplay(content=f"-# 내일 최우선: {next_super_text}"))
+                next_day.append(f"-# 내일 최우선: {_format_regions(snapshot.next_day_super_regions)}")
             next_normal = snapshot.next_day_priority_regions - snapshot.next_day_super_regions
             if next_normal:
-                next_priority_text = _format_regions(next_normal)
-                children.append(TextDisplay(content=f"-# 내일 우선권: {next_priority_text}"))
-        else:
-            teams = _format_pending_lines(snapshot)
-            children.append(TextDisplay(content=f"### 신청 팀\n{teams}"))
+                next_day.append(f"-# 내일 우선권: {_format_regions(next_normal)}")
+            if next_day:
+                children.append(TextDisplay(content="\n".join(next_day)))
+        elif teams := _format_pending_lines(snapshot):
+            children.append(TextDisplay(content=teams))
 
         if snapshot.removal_log:
             children.append(Separator())
             children.append(
                 TextDisplay(
-                    content=f"### 우선권 변경 로그\n{_format_removal_log_lines(snapshot.removal_log)}"
+                    content=f"**우선권 변경**\n{_format_removal_log_lines(snapshot.removal_log)}"
                 )
             )
 
         children.append(
             ActionRow(self.apply_button, self.cancel_button, self.priority_button)
         )
-        children.append(
-            TextDisplay(
-                content=(
-                    f"-# {snapshot.reset_at} 초기화, {snapshot.draw_at} 추첨, "
-                    f"{snapshot.deadline_at} 마감\n"
-                    "-# 닉네임 형식: `지역) 닉네임`"
-                )
-            )
-        )
+        children.append(TextDisplay(content=_format_times(snapshot)))
 
-        self.add_item(Container(*children, accent_colour=Color.green()))
+        self.add_item(Container(*children, accent_colour=_status_color(snapshot)))
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         # 같은 토큰의 다른 시간대 프로세스도 같은 custom_id 클릭을 받으므로 응답하지 않고 넘김
@@ -410,7 +413,6 @@ class ConfirmView(EphemeralPanel):
         self.add_item(
             Container(
                 TextDisplay(content=body),
-                Separator(),
                 ActionRow(self.confirm_button, self.back_button),
                 accent_colour=Color.orange(),
             )
@@ -430,8 +432,8 @@ class CancelConfirmView(ConfirmView):
         self, region: str, on_confirm: Callable[[discord.Interaction], Awaitable[None]]
     ) -> None:
         super().__init__(
-            body=f"## 신청 취소 확인\n`{region}` 지역 신청을 취소하시겠습니까?",
-            confirm_label="신청 취소하기",
+            body=f"`{region}` 신청을 취소하시겠습니까?",
+            confirm_label="신청 취소",
             kept_message="신청을 취소하지 않았습니다.",
             on_confirm=on_confirm,
         )
@@ -456,15 +458,14 @@ class PriorityManageView(EphemeralPanel):
 
         self.add_button = Button(
             label="추가",
-            style=ButtonStyle.success,
+            style=ButtonStyle.primary,
         )
         self.add_button.callback = self._on_add
 
         labels = {r: f"{r} 최우선" if r in super_regions else r for r in removable_regions}
         current = _format_regions(labels.values()) or "없음"
         children = [
-            TextDisplay(content=f"## 우선권 {target_label}\n현재 {current}"),
-            Separator(),
+            TextDisplay(content=f"## 우선권 {target_label}\n{current}"),
             ActionRow(self.add_button),
         ]
         if removable_regions:
@@ -478,7 +479,6 @@ class PriorityManageView(EphemeralPanel):
             children.append(ActionRow(self.select))
         else:
             self.select = None
-            children.append(TextDisplay(content="-# 제거할 우선권 없음"))
 
         self.add_item(Container(*children, accent_colour=Color.blurple()))
 

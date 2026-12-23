@@ -89,9 +89,9 @@ def build_recruit_view(recruit: Recruit) -> LayoutView:
     confirmed = recruit.confirmed()
     children = [
         TextDisplay(content=f"## {recruit_title(recruit)}\n{_status_line(recruit)}"),
-        Separator(),
-        TextDisplay(content="### 신청 팀\n" + (_team_lines(confirmed) or "_아직 신청한 팀이 없습니다._")),
     ]
+    if confirmed:
+        children += [Separator(), TextDisplay(content=_team_lines(confirmed))]
     waiting = recruit.waiting()
     if waiting:
         children.append(TextDisplay(content="### 예비\n" + _team_lines(waiting, len(confirmed))))
@@ -104,7 +104,7 @@ def build_recruit_view(recruit: Recruit) -> LayoutView:
             )
         )
     children.append(
-        TextDisplay(content=f"-# <@{recruit.creator_id}>님이 올린 모집입니다.\n-# 닉네임 형식: `지역) 닉네임`")
+        TextDisplay(content=f"-# 모집자 <@{recruit.creator_id}>")
     )
     accent = Color.green() if recruit.status in (RecruitStatus.OPEN, RecruitStatus.STARTED) else Color.dark_grey()
     view = LayoutView(timeout=None)
@@ -125,7 +125,6 @@ def build_own_recruit_view(recruit: Recruit, *, applied: bool = False, again: bo
     view.add_item(
         Container(
             TextDisplay(content=title),
-            Separator(),
             ActionRow(*buttons),
             accent_colour=Color.blurple(),
         )
@@ -148,8 +147,8 @@ def build_start_notice(recruit: Recruit) -> LayoutView:
 class CloseConfirmView(ConfirmView):
     def __init__(self, recruit: Recruit, on_confirm: Callable[[discord.Interaction], Awaitable[None]]) -> None:
         super().__init__(
-            body=f"## 모집 취소 확인\n{recruit_title(recruit)} 모집을 취소하시겠습니까?",
-            confirm_label="모집 취소하기",
+            body=f"{recruit_title(recruit)} 모집을 취소하시겠습니까?",
+            confirm_label="모집 취소",
             kept_message="모집을 취소하지 않았습니다.",
             on_confirm=on_confirm,
         )

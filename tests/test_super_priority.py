@@ -283,7 +283,7 @@ def test_manage_panel_labels():
             on_remove_select=_noop,
         )
     view = asyncio.run(build())
-    assert "현재 광주, 대전 최우선" in _texts(view)
+    assert "\n광주, 대전 최우선" in _texts(view)
     assert [(o.label, o.value) for o in view.select.options] == [("광주", "광주"), ("대전 최우선", "대전")]
 
 

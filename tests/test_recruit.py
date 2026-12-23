@@ -148,7 +148,7 @@ def test_views(tmp_path):
     ]
     assert "이미 올린 모집이 있습니다." not in _text(build_own_recruit_view(r, again=False))
     card = _text(build_recruit_view(r))
-    assert "`8 / 8`팀" in card and "### 예비" in card and "<@1>님이 올린 모집입니다." in card
+    assert "`8 / 8`팀" in card and "### 예비" in card and "모집자 <@1>" in card
 
     store.start_due(r.start)
     assert _custom_ids(build_recruit_view(r)) == []
